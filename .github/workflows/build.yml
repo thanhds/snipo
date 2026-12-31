@@ -1,0 +1,82 @@
+# Mỗi lần push thì kiểm và build. Đẩy thẻ vX.Y.Z thì thêm bước phát hành: snip.exe trong Releases luôn do máy của GitHub build từ đúng thẻ đó.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - name: Thêm Media Foundation # Windows Server không có sẵn, mà test quay màn hình cần
+        run: dism /Online /Enable-Feature /FeatureName:ServerMediaFoundation /All /Quiet /NoRestart
+      - name: Test
+        run: |
+          go test -count=1 ./... 2>&1 | Tee-Object test.txt
+          if ($LASTEXITCODE) {
+            Select-String '_test\.go:\d+: (?!=== RUN)|^\s*panic|--- FAIL' test.txt | Select-Object -First 10 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit 1
+          }
+      - name: Build
+        run: |
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/snip.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item LICENSE, THIRD_PARTY_LICENSES.txt dist
+          $hash = (Get-FileHash dist/snip.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  snip.exe" | Set-Content dist/SHA256SUMS.txt
+          Get-Content dist/SHA256SUMS.txt
+      - name: Thẻ phải khớp phiên bản ghi trong exe
+        if: github.ref_type == 'tag'
+        run: |
+          $v = (Get-Item dist/snip.exe).VersionInfo.ProductVersion
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "exe ghi $v, thẻ là $env:GITHUB_REF_NAME; sửa res/info.json rồi tạo lại file .syso" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: snip
+          path: dist
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: snip
+          path: dist
+      - name: Phát hành
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          cat > ../notes.md <<EOF
+          Tải \`snip.exe\`, để vào một thư mục cố định rồi mở, không cần cài đặt. Cần Windows 11, 64 bit.
+
+          File chưa có chữ ký số nên lần đầu Windows có thể hiện "Windows protected your PC": bấm \`More info\`, rồi \`Run anyway\`.
+
+          SHA-256: \`$(cut -d' ' -f1 SHA256SUMS.txt)\`
+          EOF
+          gh release create "$GITHUB_REF_NAME" snip.exe SHA256SUMS.txt LICENSE THIRD_PARTY_LICENSES.txt --verify-tag --title "Snip $GITHUB_REF_NAME" --notes-file ../notes.md --generate-notes

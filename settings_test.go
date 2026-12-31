@@ -407,7 +407,8 @@ func TestPickFolder(t *testing.T) {
 	}
 	runtime.LockOSThread() // hộp chọn được tìm theo số hiệu của luồng này
 	stockDialog(t)
-	dir, me := t.TempDir(), windows.GetCurrentThreadId()
+	dir, _ := filepath.EvalSymlinks(t.TempDir()) // tên đầy đủ: thư mục tạm có khi được ghi kiểu ngắn, RUNNER~1
+	me := windows.GetCurrentThreadId()
 	for button, want := range map[uintptr]string{1 /*OK*/ : dir, 2 /*CANCEL*/ : ""} {
 		var box uintptr
 		seek := syscall.NewCallback(func(h, _ uintptr) uintptr {

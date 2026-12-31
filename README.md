@@ -1,6 +1,6 @@
 # Snip
 
-Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ không phải khởi động lại mỗi lần. Đọc được chữ (tiếng Việt, tiếng Anh) và mã QR ngay trên máy, quay được màn hình ra MP4 và GIF. Một file exe khoảng 13 MB.
+Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ không phải khởi động lại mỗi lần. Đọc được chữ (tiếng Việt, tiếng Anh) và mã QR ngay trên máy, quay được màn hình ra MP4 và GIF. Một file exe khoảng 13 MB: [tải về](../../releases/latest).
 
 ![Trỏ tới đâu viền vùng đó, lăn chuột đổi cỡ, bấm để chụp, rồi đọc chữ theo vùng](docs/demo.gif)
 
@@ -43,24 +43,28 @@ Trùng tên thì thêm ` (1)`, không bao giờ ghi đè. Nơi lưu không nhậ
 
 ## Cài
 
-Cần Windows 11 (chưa thử trên bản khác) và [Go](https://go.dev/dl/) 1.26 trở lên để build. Phần đọc chữ cần WebView2, Windows 11 có sẵn.
+Cần Windows 11, chưa thử trên bản khác. Phần đọc chữ cần WebView2, Windows 11 có sẵn.
 
-1. Build theo mục [Build](#build) rồi mở `bin\snip.exe`. Từ lần đó app tự chạy cùng Windows.
+1. Tải `snip.exe` ở [trang Releases](../../releases/latest), để vào một thư mục cố định rồi mở. File chưa có chữ ký số nên lần đầu Windows có thể hiện "Windows protected your PC": bấm `More info`, rồi `Run anyway`. Từ lần đó app tự chạy cùng Windows.
 2. Dùng thử thấy ổn rồi thì chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt…`, bấm `Đổi…` ở dòng `App chụp mặc định`, rồi chọn Snip cho `MS-SCREENCLIP`. Bước này để phím vẫn mở Snip cả khi cửa sổ quyền admin đang ở trước, hoặc khi Snip bị tắt. Windows không cho app tự làm bước này.
 
 Sau bước 2, app nào gọi công cụ chụp của Windows rồi chờ lấy ảnh về thì Snip chuyển lại cho Snipping Tool. Phần chuyển này mới thử với app giả, chưa thử với Snipping Tool thật.
 
-**Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures và Videos. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên build lại vào đúng chỗ cũ thì không phải làm lại.
+**Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures và Videos. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên bản mới nằm đúng chỗ cũ thì không phải làm lại.
 
 **Gỡ:** tắt `Chạy cùng Windows` trong `Cài đặt…`, chọn `Thoát`, rồi trong Settings chọn lại Snipping Tool cho `MS-SCREENCLIP`.
 
-Dời thư mục đi chỗ khác thì mở lại `snip.exe` một lần để nó sửa đường dẫn. Build bản mới xong cũng chỉ cần mở nó: bản đang chạy tự thoát nhường chỗ, trừ khi còn nét vẽ chưa lưu.
+**Lên bản mới:** chọn `Thoát`, chép đè `snip.exe` cũ rồi mở lại. Để file mới ở chỗ khác rồi mở luôn cũng được: bản đang chạy tự thoát nhường chỗ, trừ khi còn nét vẽ chưa lưu.
+
+Dời thư mục đi chỗ khác thì mở lại `snip.exe` một lần để nó sửa đường dẫn.
 
 ## Khi thấy chậm
 
 `%LOCALAPPDATA%\snip\snip.log` ghi từng lần chụp: đi đường nào (`phím`, `link`, `khay`), mấy mili giây thì lớp phủ lên hình, mấy mili giây thì ảnh sẵn sàng, dò ra bao nhiêu vùng trong cửa sổ đang trỏ. Lần đọc chữ thì ghi số ký tự và thời gian, không ghi nội dung. Lần quay thì ghi cỡ và độ dài.
 
 ## Build
+
+Cần [Go](https://go.dev/dl/) 1.26 trở lên.
 
 ```powershell
 go build -trimpath -ldflags "-s -w -H windowsgui" -o bin/snip.exe .
@@ -72,6 +76,15 @@ Chỉ khi đổi icon hay manifest trong `res/`:
 go run ./tools/icon
 wails3 generate syso -arch amd64 -icon res/icon.ico -manifest res/app.manifest -info res/info.json -out rsrc_windows_amd64.syso
 ```
+
+Ra bản mới: sửa số phiên bản trong `res/info.json` và `res/app.manifest`, tạo lại file `.syso` bằng lệnh `wails3` ở trên, commit, rồi đẩy một thẻ cùng số:
+
+```powershell
+git tag v0.1.1
+git push origin main v0.1.1
+```
+
+GitHub Actions chạy test, build rồi tự đăng `snip.exe` lên trang Releases.
 
 ## Test
 

@@ -236,7 +236,7 @@ func TestExportGIF(t *testing.T) {
 		return
 	}
 	s := newStudio(t)
-	s.roll(image.Pt(0, 0), image.Pt(1439, 899), 1200*time.Millisecond)
+	s.roll(image.Pt(0, 0), image.Pt(1007, 629), 1200*time.Millisecond) // rộng hơn gifWide mà vẫn lọt trong màn hình 1024x768 của máy build
 	waitFor(t, "khung nhỏ có video", func() (ok bool) { s.ui(func() { ok = s.a.preview.film.path != "" }); return })
 	r := windowRect(find(classPreview)).image()
 	s.mouse(find(classPreview), wmLUp, 0, r.Max.X-10, r.Min.Y+20)
