@@ -1,6 +1,6 @@
 Snip dùng các phần sau của người khác. Mỗi phần giữ giấy phép riêng của nó; toàn văn nằm ở dưới.
 
-NẰM TRONG REPO (thư mục ocr/web, chép nguyên từ gói npm)
+NẰM TRONG REPO (thư mục internal/ocr/web, chép nguyên từ gói npm)
 
   tesseract.min.js, worker.min.js        Tesseract.js 7.0.0          Apache-2.0  [1]
       https://github.com/naptha/tesseract.js

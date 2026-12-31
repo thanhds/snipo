@@ -65,9 +65,9 @@ Ban đầu bấm một cái chỉ lấy được cả cửa sổ. Phần này th
 
 **Chọn vùng nào:** vùng nhỏ nhất chứa con trỏ mà rộng từ 200 và cao từ 80 điểm (98% trong 3.199 ảnh chụp thật của một người dùng rộng hơn 280 và cao hơn 96). Lăn chuột để ra vùng ngoài, hết cỡ là cả cửa sổ, hoặc vào vùng trong, kể cả vùng nhỏ như nút, ô nhập. Vùng đã lăn tới được giữ cho tới khi con trỏ ra khỏi nó. Trỏ vào 32 điểm trên cùng của cửa sổ thì lấy cả cửa sổ, để việc hay làm nhất trước đây vẫn chỉ là một lần bấm.
 
-**Cách dò** ghi ở đầu [zone.go](../zone/zone.go). Dò ngay trên luồng giao diện, mỗi cửa sổ một lần, lúc con trỏ vào nó: cửa sổ thật mất 1-15 ms, trường hợp cố tình làm nặng ở 1920×1080 mất khoảng 20 ms. Làm ở luồng nền thì phải lo ảnh bị đóng giữa chừng, mà đọc vùng nhớ của ảnh đã đóng là sập cả app.
+**Cách dò** ghi ở đầu [zone.go](../internal/zone/zone.go). Dò ngay trên luồng giao diện, mỗi cửa sổ một lần, lúc con trỏ vào nó: cửa sổ thật mất 1-15 ms, trường hợp cố tình làm nặng ở 1920×1080 mất khoảng 20 ms. Làm ở luồng nền thì phải lo ảnh bị đóng giữa chừng, mà đọc vùng nhớ của ảnh đã đóng là sập cả app.
 
-**Đo** bằng `tools/zones/shoot.mjs` và `zone/eval_test.go`: chụp trang công khai bằng Edge ẩn, sáng và tối, lấy toạ độ phần tử làm đáp án. Bảng dưới chỉ tính phần tử nhìn thấy rõ cả bốn cạnh, đúng loại mà bộ dò đi tìm. Nó cho biết khung rõ ràng có bị bỏ sót không, chứ không phải độ đúng nói chung.
+**Đo** bằng `tools/zones/shoot.mjs` và `internal/zone/eval_test.go`: chụp trang công khai bằng Edge ẩn, sáng và tối, lấy toạ độ phần tử làm đáp án. Bảng dưới chỉ tính phần tử nhìn thấy rõ cả bốn cạnh, đúng loại mà bộ dò đi tìm. Nó cho biết khung rõ ràng có bị bỏ sót không, chứ không phải độ đúng nói chung.
 
 | | Khung thật | Trỏ vào là chọn sẵn | Tới được, tính cả lăn chuột |
 |---|---|---|---|
@@ -113,7 +113,7 @@ Cửa sổ vẽ: Enter là xong (chép, lưu thành file mới, đóng). Bản g
 
 Đo ngày 30/12/2026, chữ dựng bằng GDI, 8 font, 12-18 px: tiếng Việt sai 3,8% số từ (riêng Cascadia Mono khoảng 13%). Ba dòng chữ mất 0,2-0,35 giây, 2.400 ký tự mất 2,9 giây, lần đầu cộng thêm khoảng 1,5 giây để mở bộ đọc. Lúc bộ đọc đang mở tốn khoảng 290 MB RAM.
 
-Bẫy: `corePath`, `workerPath`, `langPath` trong `ocr/web/ocr.js` thiếu cái nào là Tesseract.js tự lên CDN tải cái đó.
+Bẫy: `corePath`, `workerPath`, `langPath` trong `internal/ocr/web/ocr.js` thiếu cái nào là Tesseract.js tự lên CDN tải cái đó.
 
 ## Quay màn hình và GIF
 

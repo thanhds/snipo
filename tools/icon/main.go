@@ -14,7 +14,7 @@ import (
 	"math"
 	"os"
 
-	"snip/draw"
+	"snip/internal/draw"
 )
 
 // render vẽ icon cạnh n điểm ảnh. Tới 32 thì tràn hết ô, nét dày và không có ánh màu, vì những thứ đó chỉ làm nó nhoè.

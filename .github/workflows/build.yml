@@ -37,7 +37,7 @@ jobs:
           }
       - name: Build
         run: |
-          go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/snip.exe .
+          go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/snip.exe ./cmd/snip
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           if (-not (go version -m dist/snip.exe | Select-String 'vcs.modified=false')) { throw 'exe bị đánh dấu là build từ mã đã sửa' }
           Copy-Item LICENSE, THIRD_PARTY_LICENSES.txt dist
