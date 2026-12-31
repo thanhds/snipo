@@ -5,18 +5,13 @@ package main
 
 import (
 	"image"
+	"math"
 	"time"
 
 	"snip/draw"
 )
 
-const (
-	classPreview = "SnipPreview"
-
-	ground   = 0x16181C // nền quanh ảnh, ở đây và trong cửa sổ vẽ
-	textTint = 0xE6E9ED
-	dimTint  = 0x9AA3AD
-)
+const classPreview = "SnipPreview"
 
 var previewFor = 4 * time.Second
 
@@ -29,12 +24,13 @@ const (
 )
 
 type preview struct {
-	a    *app
-	hwnd uintptr
-	mon  monitor
-	back *canvas // nil khi đang ẩn
-	at   half    // chuột đang ở đâu
-	pic  picture // ảnh đang hiện
+	a     *app
+	hwnd  uintptr
+	mon   monitor
+	back  *canvas // nil khi đang ẩn
+	at    half    // chuột đang ở đâu
+	pic   picture // ảnh đang hiện
+	theme *theme
 	notice
 }
 
@@ -83,7 +79,7 @@ func (p *preview) open(size image.Point, stay time.Duration) {
 	if err != nil {
 		return // chỉ mất phần xem lại; ảnh và chữ vẫn được chép
 	}
-	p.back = back
+	p.back, p.theme = back, look()
 	p.paint()
 	at := p.mon.work.Max.Sub(size).Sub(image.Pt(p.px(16), p.px(16)))
 	place(p.hwnd, image.Rectangle{Min: at, Max: at.Add(size)}, swpShow|swpNoActivate)
@@ -107,17 +103,17 @@ func (p *preview) hide() {
 }
 
 func (p *preview) paint() {
-	b := &p.back.Image
+	b, s := &p.back.Image, p.theme
 	all := b.Bounds()
-	b.Fill(all, 0, ground, 1, all)
+	b.Fill(all, 0, s.ground, 1, all)
 	if p.said != "" {
-		tint, side := uint32(textTint), float64(p.px(18))
+		tint, side := s.text, float64(p.px(18))
 		if p.dim {
-			tint = dimTint
+			tint = s.dim
 		} else if p.link != "" {
-			tint = accent
+			tint = s.accent
 		}
-		b.Icon(p.icon, float64(p.px(14)), float64(p.px(14)), side, 1.5*p.mon.scale, dimTint, all)
+		b.Icon(p.icon, float64(p.px(14)), float64(p.px(14)), side, 1.5*p.mon.scale, s.dim, all)
 		p.back.write(image.Rect(p.px(14+18+12), p.px(14), b.W-p.px(14), b.H-p.px(14)), p.said, p.px(13), tint, false)
 	} else {
 		b.Scale(fit(p.pic.img.Bounds().Size(), all), p.pic.img, p.pic.img.Bounds(), all)
@@ -125,7 +121,7 @@ func (p *preview) paint() {
 			b.Fill(all, 0, 0, 0.6, all)
 			side := 26 * p.mon.scale
 			for i, icon := range [...]draw.Icon{draw.IconPen, draw.IconText} {
-				tint := uint32(dimTint)
+				tint := darkTheme.dim // nằm trên ảnh đã phủ tối, nên giao diện nào cũng vậy
 				if half(i+1) == p.at {
 					tint = 0xFFFFFF
 				}
@@ -133,7 +129,21 @@ func (p *preview) paint() {
 			}
 		}
 	}
+	rim(b, 8*p.mon.scale, s.edge)
 	invalidate(p.hwnd, all)
+}
+
+// rim vẽ viền mảnh dọc theo mép khung đã bo góc, để khung nằm trên trang cùng màu vẫn thấy mép.
+func rim(m *draw.Image, radius float64, tint uint32) {
+	var path []draw.Pt
+	w, h := float64(m.W), float64(m.H)
+	for i, mid := range [...]draw.Pt{{X: w - radius, Y: h - radius}, {X: radius, Y: h - radius}, {X: radius, Y: radius}, {X: w - radius, Y: radius}} {
+		for k := range 9 {
+			sin, cos := math.Sincos((float64(i) + float64(k)/8) * math.Pi / 2)
+			path = append(path, draw.Pt{X: mid.X + cos*(radius-0.5), Y: mid.Y + sin*(radius-0.5)})
+		}
+	}
+	m.Stroke(append(path, path[0]), 1, tint, 1, m.Bounds())
 }
 
 func (p *preview) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {

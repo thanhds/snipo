@@ -15,10 +15,7 @@ import (
 
 const (
 	classEditor = "SnipEditor"
-
-	barTint   = 0x1F2227 // thanh công cụ và thanh tiêu đề
-	iconTint  = 0xC9CED6
-	barHeight = 48
+	barHeight   = 48 // thanh công cụ
 )
 
 var palette = [...]uint32{0xFF4D4F, 0xFFD43B, 0x51CF66, 0x4C9AFF}
@@ -57,11 +54,12 @@ type editor struct {
 	buttons   []button
 	hot, held int // nút đang trỏ, nút đang bấm giữ; -1 là không có
 	tips      uintptr
+	theme     *theme
 }
 
 // edit mở cửa sổ vẽ cho ảnh p trên màn hình mon.
 func (a *app) edit(p picture, mon monitor) {
-	e := &editor{a: a, name: p.name, doc: draw.Doc{Base: p.img}, width: 3 * mon.scale, scale: mon.scale, hot: -1, held: -1}
+	e := &editor{a: a, name: p.name, doc: draw.Doc{Base: p.img}, width: 3 * mon.scale, scale: mon.scale, hot: -1, held: -1, theme: look()}
 	e.inks[draw.Marker] = 1
 	e.done, e.live = e.doc.Render(), e.doc.Render()
 	never := func() bool { return false }
@@ -86,10 +84,26 @@ func (a *app) edit(p picture, mon monitor) {
 		return
 	}
 	a.editors[hwnd] = e
-	dwmSet(hwnd, dwmDark, 1)
-	dwmSet(hwnd, dwmCaption, barTint&0xFF<<16|barTint&0xFF00|barTint>>16)
+	e.dress()
 	user("ShowWindow", hwnd, 1)
 	activate(hwnd)
+}
+
+// dress đặt thanh tiêu đề, tooltip và màu vẽ theo giao diện đang dùng.
+func (e *editor) dress() {
+	e.theme = look()
+	dark, tips, bar := uint32(0), "Explorer", e.theme.bar
+	if e.theme.dark {
+		dark, tips = 1, "DarkMode_Explorer"
+	}
+	dwmSet(e.hwnd, dwmDark, dark)
+	dwmSet(e.hwnd, dwmCaption, bar&0xFF<<16|bar&0xFF00|bar>>16)
+	if e.tips != 0 {
+		call(uxtheme, "SetWindowTheme", e.tips, uintptr(unsafe.Pointer(utf16(tips))), 0)
+	}
+	if e.back != nil {
+		e.redraw(e.back.Bounds())
+	}
 }
 
 func (e *editor) px(dip float64) int { return int(dip*e.scale + 0.5) }
@@ -324,8 +338,8 @@ func (e *editor) refresh(r image.Rectangle) {
 }
 
 func (e *editor) compose(r image.Rectangle) {
-	b := &e.back.Image
-	b.Fill(b.Bounds(), 0, ground, 1, r)
+	b, s := &e.back.Image, e.theme
+	b.Fill(b.Bounds(), 0, s.ground, 1, r)
 	b.Scale(e.at, e.live, e.doc.View(), r)
 	if e.now != nil && e.now.Tool >= draw.Blur { // che mờ và cắt: lúc kéo chỉ hiện khung
 		box := e.onScreen(e.now.Rect())
@@ -344,31 +358,31 @@ func (e *editor) compose(r image.Rectangle) {
 	if bar.Empty() {
 		return
 	}
-	b.Fill(bar, 0, barTint, 1, bar)
+	b.Fill(bar, 0, s.bar, 1, bar)
 	for i, t := range e.buttons {
-		tint, side, mid := uint32(iconTint), 20*e.scale, draw.Pt{X: float64(t.box.Min.X+t.box.Max.X) / 2, Y: float64(t.box.Min.Y+t.box.Max.Y) / 2}
+		tint, side, mid := s.icon, 20*e.scale, draw.Pt{X: float64(t.box.Min.X+t.box.Max.X) / 2, Y: float64(t.box.Min.Y+t.box.Max.Y) / 2}
 		dot := func(d float64, c uint32) { b.Stroke([]draw.Pt{mid}, d*e.scale, c, 1, bar) }
 		switch {
 		case t.ink >= 0:
 			if t.lit() {
-				dot(21, 0xFFFFFF)
-				dot(17.5, barTint)
+				dot(21, s.ring)
+				dot(17.5, s.bar)
 			} else if i == e.hot {
-				dot(18, 0x4A4F57)
+				dot(18, s.hotInk)
 			}
 			dot(13, palette[t.ink])
 			continue
 		case t.icon == draw.IconDone:
-			tint = barTint
-			b.Fill(t.box, 7*e.scale, accent, 1, bar)
+			tint = s.bar
+			b.Fill(t.box, 7*e.scale, s.accent, 1, bar)
 			if i == e.hot {
-				b.Fill(t.box, 7*e.scale, 0xFFFFFF, 0.25, bar)
+				b.Fill(t.box, 7*e.scale, s.veil, 0.25, bar)
 			}
 		case t.lit():
-			tint = accent
-			b.Fill(t.box, 7*e.scale, accent, 0.16, bar)
+			tint = s.accent
+			b.Fill(t.box, 7*e.scale, s.accent, 0.16, bar)
 		case i == e.hot:
-			b.Fill(t.box, 7*e.scale, 0xFFFFFF, 0.08, bar)
+			b.Fill(t.box, 7*e.scale, s.veil, 0.08, bar)
 		}
 		b.Icon(t.icon, mid.X-side/2, mid.Y-side/2, side, 1.6*e.scale, tint, bar)
 	}
@@ -393,7 +407,7 @@ func (e *editor) makeTips() {
 		load := struct{ size, classes uint32 }{8, 4 /*BAR*/}
 		call(comctl32, "InitCommonControlsEx", uintptr(unsafe.Pointer(&load)))
 		e.tips = user("CreateWindowExW", exTopmost, uintptr(unsafe.Pointer(utf16("tooltips_class32"))), 0, wsPopup|3 /*ALWAYSTIP | NOPREFIX*/, 0, 0, 0, 0, e.hwnd, 0, instance(), 0)
-		call(uxtheme, "SetWindowTheme", e.tips, uintptr(unsafe.Pointer(utf16("DarkMode_Explorer"))), 0)
+		e.dress()
 	}
 	for i, b := range e.buttons {
 		tool := struct {

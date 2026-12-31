@@ -47,17 +47,21 @@ func (a *app) say(title, text, link string) {
 	a.tray(1, n)
 }
 
-func (a *app) menu() {
-	const (
-		snap = iota + 1
-		words
-		folder
-		startup
-		standard
-		quit
-	)
+// Các mục trong menu ở khay hệ thống.
+const (
+	snap = iota + 1
+	words
+	folder
+	startup
+	standard
+	quit
+	byWindows
+	alwaysLight
+	alwaysDark
+)
+
+func newMenu() uintptr {
 	m := user("CreatePopupMenu")
-	defer user("DestroyMenu", m)
 	add := func(id uintptr, text string, on bool) {
 		flags := uintptr(0)
 		if on {
@@ -74,9 +78,23 @@ func (a *app) menu() {
 	add(0, "", false)
 	add(startup, "Chạy cùng Windows", autostart())
 	add(standard, "App chụp mặc định…", linkHandler() == progID)
+	themes, now := user("CreatePopupMenu"), choice()
+	for i, t := range [...][2]string{{"", "Theo Windows"}, {"light", "Sáng"}, {"dark", "Tối"}} {
+		flags := uintptr(0x200) // chấm tròn thay cho dấu tích
+		if now == t[0] {
+			flags |= 8
+		}
+		user("AppendMenuW", themes, flags, uintptr(byWindows+i), uintptr(unsafe.Pointer(utf16(t[1]))))
+	}
+	user("AppendMenuW", m, 0x10 /*POPUP*/, themes, uintptr(unsafe.Pointer(utf16("Giao diện"))))
 	add(0, "", false)
 	add(quit, "Thoát", false)
+	return m
+}
 
+func (a *app) menu() {
+	m := newMenu()
+	defer user("DestroyMenu", m)
 	at := cursor()
 	user("SetForegroundWindow", a.hwnd) // không có dòng này thì bấm ra ngoài menu không đóng
 	exe, _ := os.Executable()
@@ -95,6 +113,12 @@ func (a *app) menu() {
 		}
 	case standard:
 		go chooseDefault()
+	case byWindows:
+		a.choose("")
+	case alwaysLight:
+		a.choose("light")
+	case alwaysDark:
+		a.choose("dark")
 	case quit:
 		a.quit()
 	}

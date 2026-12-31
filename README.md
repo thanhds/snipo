@@ -23,6 +23,8 @@ Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ 
 
 Trong cửa sổ vẽ: `1` bút, `2` mũi tên, `3` khung, `4` bút dạ, `5` che mờ, `6` cắt. `Ctrl+Z`, `Ctrl+Y`. `Enter` là chép, lưu thành file mới rồi đóng; `Ctrl+C` chỉ chép; `Ctrl+S` chỉ lưu. Ảnh gốc không bao giờ bị ghi đè.
 
+Khung nhỏ ở góc và cửa sổ vẽ có giao diện sáng và tối, đi theo Windows. Muốn khác thì chuột phải vào biểu tượng ở khay hệ thống, mục `Giao diện`.
+
 ## Cài
 
 Cần Windows 11 (chưa thử trên bản khác) và [Go](https://go.dev/dl/) 1.26 trở lên để build. Phần đọc chữ cần WebView2, Windows 11 có sẵn.

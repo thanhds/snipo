@@ -118,6 +118,7 @@ Bẫy: `corePath`, `workerPath`, `langPath` trong `ocr/web/ocr.js` thiếu cái 
 ## Quyết định nhỏ (của người viết)
 
 - Không có chữ trên lớp phủ, ảnh thu nhỏ và thanh công cụ; giải thích nằm ở tooltip.
+- Giao diện sáng hay tối theo Windows, hoặc theo lựa chọn trong menu ở khay (`theme.go`). Mọi cặp chữ và nền có test độ tương phản theo WCAG. Lớp phủ không có giao diện: nó chỉ làm tối thứ đang có trên màn hình.
 - Nhật ký ở `%LOCALAPPDATA%\snip\snip.log` ghi mỗi lần chụp đi đường nào và mất bao nhiêu mili giây, để lần sau thấy chậm thì có số mà xem.
 
 ## Chưa thử trên máy thật

@@ -95,7 +95,7 @@ const (
 	wmKeyDown, wmKeyUp, wmSysKeyDown, wmSysKeyUp                  = 0x100, 0x101, 0x104, 0x105
 	wmCommand, wmTimer, wmMouseMove, wmLDown, wmLUp, wmRDown      = 0x111, 0x113, 0x200, 0x201, 0x202, 0x204
 	wmRUp, wmWheel, wmCaptureLost, wmDPIChanged                   = 0x205, 0x20A, 0x215, 0x2E0
-	wmMouseLeave, wmHotkey                                        = 0x2A3, 0x312
+	wmMouseLeave, wmHotkey, wmSetting                             = 0x2A3, 0x312, 0x1A
 	wmApp                                                         = 0x8000
 	exTopmost, exTransparent, exTool, exLayered, exNoActivate     = 0x8, 0x20, 0x80, 0x80000, 0x8000000
 	wsPopup, wsOverlapped                                         = 0x80000000, 0xCF0000

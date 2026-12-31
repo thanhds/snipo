@@ -5,11 +5,8 @@ import (
 	"log"
 	"runtime"
 	"runtime/debug"
-	"syscall"
 	"time"
 	"unsafe"
-
-	"golang.org/x/sys/windows"
 
 	"snip/draw"
 )
@@ -67,15 +64,12 @@ func newApp() *app {
 	user("SetProcessDpiAwarenessContext", ^uintptr(3)) // PER_MONITOR_AWARE_V2: toạ độ luôn là điểm ảnh thật
 	// App không có chỗ gõ chữ. Để bộ gõ bật thì mỗi lần đổi focus Windows dựng lại ngữ cảnh gõ, có lúc đứng tới 2 giây.
 	call(imm32, "ImmDisableIME", uintptr(^uint32(0)))
-	// Cho menu theo giao diện tối của Windows. Hàm này không có tên, chỉ có số thứ tự; bản Windows nào thiếu thì menu sáng.
-	if f, err := windows.GetProcAddressByOrdinal(windows.Handle(uxtheme.Handle()), 135); err == nil {
-		syscall.SyscallN(f, 1 /*ALLOW_DARK*/)
-	}
 	a := &app{calls: make(chan func(), 64), notify: func(title, text, _ string) { log.Print(title, ": ", text) },
 		editors: map[uintptr]*editor{}, out: make(chan picture, 32), idle: make(chan struct{})}
 	a.taskbar = uint32(user("RegisterWindowMessageW", uintptr(unsafe.Pointer(utf16("TaskbarCreated")))))
 	a.hwnd = newWindow(classMain, "Snip "+stamp(), exTool, wsPopup, image.Rectangle{}, a.handle)
 	a.overlay, a.preview = newOverlay(a), newPreview(a)
+	a.dress()
 	r := newReader()
 	a.warm, a.text = r.Warm, r.Read
 	go a.deliver()
@@ -133,6 +127,8 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		a.quit()
 		return leaving, true
+	case wmSetting:
+		a.dress()
 	case a.taskbar:
 		a.showTray()
 	default:
