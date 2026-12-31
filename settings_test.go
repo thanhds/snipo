@@ -7,9 +7,14 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
+
+	"snip/com"
 )
 
 // desk là trang cài đặt chạy thật trên desktop ẩn, chỉ thay hộp chọn thư mục và registry.
@@ -378,5 +383,58 @@ func TestSettingsProcess(t *testing.T) {
 	user("PostMessageW", h, wmClose, 0, 0)
 	if err := first.Wait(); err != nil {
 		t.Error("đóng trang cài đặt:", err)
+	}
+}
+
+// stockDialog bắt tiến trình này dùng hộp chọn file gốc của Windows. Trên máy đang dùng có thể có app thay hộp đó bằng của nó: test mà gọi
+// trúng thì vừa treo, vừa bật app của người ta lên.
+func stockDialog(t *testing.T) {
+	windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
+	id := com.ID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}")
+	var factory uintptr
+	var cookie uint32
+	call(windows.NewLazySystemDLL("comdlg32.dll"), "DllGetClassObject", uintptr(unsafe.Pointer(id)),
+		uintptr(unsafe.Pointer(com.ID("{00000001-0000-0000-C000-000000000046}"))), uintptr(unsafe.Pointer(&factory)))
+	if factory == 0 || call(ole32, "CoRegisterClassObject", uintptr(unsafe.Pointer(id)), factory, 1, 1, uintptr(unsafe.Pointer(&cookie))) != 0 {
+		t.Fatal("không lấy được hộp chọn gốc của Windows")
+	}
+}
+
+// Hộp chọn thư mục thật của Windows, trên desktop ẩn: bấm Chọn thì ra đúng thư mục, bấm Huỷ thì không ra gì.
+func TestPickFolder(t *testing.T) {
+	if !onDesktop(t) {
+		return
+	}
+	runtime.LockOSThread() // hộp chọn được tìm theo số hiệu của luồng này
+	stockDialog(t)
+	dir, me := t.TempDir(), windows.GetCurrentThreadId()
+	for button, want := range map[uintptr]string{1 /*OK*/ : dir, 2 /*CANCEL*/ : ""} {
+		var box uintptr
+		seek := syscall.NewCallback(func(h, _ uintptr) uintptr {
+			var name [16]uint16
+			user("GetClassNameW", h, uintptr(unsafe.Pointer(&name)), uintptr(len(name)))
+			if windows.UTF16ToString(name[:]) == "#32770" && user("IsWindowVisible", h) != 0 {
+				box = h
+			}
+			return 1
+		})
+		closed := make(chan struct{})
+		go func() { // hộp nhận lệnh trước khi sẵn sàng thì bỏ qua, nên bấm lại tới khi nó đóng
+			for {
+				select {
+				case <-closed:
+					return
+				case <-time.After(100 * time.Millisecond):
+				}
+				if user("EnumThreadWindows", uintptr(me), seek, 0); box != 0 {
+					user("PostMessageW", box, wmCommand, button, 0)
+				}
+			}
+		}()
+		got := pickFolder(0, dir)
+		close(closed)
+		if !strings.EqualFold(got, want) {
+			t.Errorf("nút %d: ra %q, muốn %q", button, got, want)
+		}
 	}
 }

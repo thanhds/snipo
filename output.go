@@ -115,12 +115,12 @@ var folderGuard = func() bool {
 	return err == nil && v == 1
 }
 
-// saveTrouble giải thích lỗi lưu file cho người dùng; link là chỗ sửa được nó, nếu có.
-func saveTrouble(err error) (title, text, link string) {
+// saveTrouble giải thích vì sao chưa lưu được what (ảnh, video, GIF); link là chỗ sửa được nó, nếu có.
+func saveTrouble(what string, err error) (title, text, link string) {
 	if errors.Is(err, fs.ErrPermission) && folderGuard() {
-		return "Defender chặn Snip lưu ảnh", "Bấm vào đây để cho phép snip.exe, rồi thoát và mở lại Snip.", "windowsdefender://allowappthroughfolder/"
+		return "Defender chặn Snip lưu " + what, "Bấm vào đây để cho phép snip.exe, rồi thoát và mở lại Snip.", "windowsdefender://allowappthroughfolder/"
 	}
-	return "Chưa lưu được ảnh", err.Error(), ""
+	return "Chưa lưu được " + what, err.Error(), ""
 }
 
 // saveDir là thư mục Screenshots của Windows, dù người dùng đã dời nó đi đâu (ví dụ sang OneDrive). Chỉ hỏi đường dẫn chứ
@@ -145,6 +145,19 @@ var setText = func(s string) error { return fillClipboard(clip{13 /*CF_UNICODETE
 func textBytes(s string) (b []byte) {
 	s = strings.NewReplacer("\x00", "", "\r\n", "\r\n", "\n", "\r\n").Replace(s)
 	for _, u := range windows.StringToUTF16(s) {
+		b = binary.LittleEndian.AppendUint16(b, u)
+	}
+	return b
+}
+
+// setFile đưa một file có sẵn vào clipboard, để dán thẳng vào khung chat hay thư mục khác.
+var setFile = func(path string) error { return fillClipboard(clip{15 /*CF_HDROP*/, dropped(path)}) }
+
+// dropped dựng nội dung CF_HDROP: 20 byte đầu là DROPFILES, sau đó là danh sách đường dẫn UTF-16 kết thúc bằng hai số 0.
+func dropped(path string) []byte {
+	b := make([]byte, 20)
+	b[0], b[16] = 20, 1 // danh sách bắt đầu ở byte 20; viết bằng UTF-16
+	for _, u := range append(windows.StringToUTF16(path), 0) {
 		b = binary.LittleEndian.AppendUint16(b, u)
 	}
 	return b

@@ -50,28 +50,42 @@ func (a *app) say(title, text, link string) {
 const (
 	snap = iota + 1
 	words
+	filming
+	latest
 	folder
 	configure
 	quit
 )
 
-func newMenu() uintptr {
+func (a *app) newMenu() uintptr {
 	m := user("CreatePopupMenu")
-	for _, item := range [...]struct {
-		id   uintptr
-		text string
-	}{{snap, "Chụp\tWin+Shift+S"}, {words, "Đọc chữ, mã QR\tWin+Shift+X"}, {folder, "Mở thư mục ảnh"}, {}, {configure, "Cài đặt…"}, {}, {quit, "Thoát"}} {
+	add := func(id uintptr, text string) {
 		flags := uintptr(0)
-		if item.id == 0 {
+		if id == 0 {
 			flags = 0x800 // SEPARATOR
 		}
-		user("AppendMenuW", m, flags, item.id, uintptr(unsafe.Pointer(utf16(item.text))))
+		user("AppendMenuW", m, flags, id, uintptr(unsafe.Pointer(utf16(text))))
 	}
+	add(snap, "Chụp\tWin+Shift+S")
+	add(words, "Đọc chữ, mã QR\tWin+Shift+X")
+	if a.rec != nil {
+		add(filming, "Dừng quay\tWin+Shift+R")
+	} else {
+		add(filming, "Quay màn hình\tWin+Shift+R")
+	}
+	if a.film.path != "" {
+		add(latest, "Xuất GIF bản quay vừa rồi")
+	}
+	add(folder, "Mở thư mục ảnh")
+	add(0, "")
+	add(configure, "Cài đặt…")
+	add(0, "")
+	add(quit, "Thoát")
 	return m
 }
 
 func (a *app) menu() {
-	m := newMenu()
+	m := a.newMenu()
 	defer user("DestroyMenu", m)
 	at := cursor()
 	user("SetForegroundWindow", a.hwnd) // không có dòng này thì bấm ra ngoài menu không đóng
@@ -80,6 +94,14 @@ func (a *app) menu() {
 		a.triggerSoon(shoot)
 	case words:
 		a.triggerSoon(read)
+	case filming:
+		if a.rec != nil {
+			a.cut()
+		} else {
+			a.triggerSoon(film)
+		}
+	case latest:
+		a.exportGIF(a.film, monitorAt(at))
 	case folder:
 		if dir, err := shelf(); err == nil {
 			go open(dir) // có lúc mất vài giây

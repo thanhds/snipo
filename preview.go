@@ -15,6 +15,8 @@ const classPreview = "SnipPreview"
 
 var previewFor = 4 * time.Second
 
+const filmFor = 10 * time.Second // quay xong còn phải nghĩ xem có xuất GIF không
+
 type half int
 
 const (
@@ -30,6 +32,7 @@ type preview struct {
 	back  *canvas // nil khi đang ẩn
 	at    half    // chuột đang ở đâu
 	pic   picture // ảnh đang hiện
+	film  reel    // có thì ảnh đang hiện là khung đầu của bản quay này
 	theme *theme
 	notice
 }
@@ -60,6 +63,22 @@ func (p *preview) show(pic picture, mon monitor) {
 	p.pic, p.mon = pic, mon
 	size := fit(pic.img.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
 	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), stay) // ảnh bé xíu vẫn phải đủ to để bấm trúng
+}
+
+// showFilm hiện khung đầu của bản quay f: bấm nửa trái để xem, nửa phải để xuất GIF.
+func (p *preview) showFilm(f reel, shot *draw.Image, mon monitor) {
+	p.hide()
+	p.film, p.pic, p.mon = f, picture{img: shot}, mon
+	size := fit(shot.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
+	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), filmFor)
+}
+
+// retell đổi lời đang hiện mà không chớp: khung giữ nguyên cỡ.
+func (p *preview) retell(said string) {
+	if p.back != nil && p.said != "" {
+		p.said = said
+		p.paint()
+	}
 }
 
 // tell hiện một lời thay cho ảnh; stay bằng 0 thì để đó tới khi có thứ khác thay chỗ.
@@ -103,7 +122,7 @@ func (p *preview) hide() {
 	user("KillTimer", p.hwnd, 1)
 	hide(p.hwnd)
 	p.back.close()
-	p.back, p.pic, p.notice, p.at = nil, picture{}, notice{}, outside
+	p.back, p.pic, p.film, p.notice, p.at = nil, picture{}, reel{}, notice{}, outside
 }
 
 func (p *preview) paint() {
@@ -124,7 +143,11 @@ func (p *preview) paint() {
 		if p.at != outside {
 			b.Fill(all, 0, 0, 0.6, all)
 			side := 26 * p.mon.scale
-			for i, icon := range [...]draw.Icon{draw.IconPen, draw.IconText} {
+			icons := [...]draw.Icon{draw.IconPen, draw.IconText}
+			if p.film.path != "" {
+				icons = [...]draw.Icon{draw.IconPlay, draw.IconGIF}
+			}
+			for i, icon := range icons {
 				tint := darkTheme.dim // nằm trên ảnh đã phủ tối, nên giao diện nào cũng vậy
 				if half(i+1) == p.at {
 					tint = 0xFFFFFF
@@ -132,6 +155,13 @@ func (p *preview) paint() {
 				b.Icon(icon, float64(b.W)*(0.25+0.5*float64(i))-side/2, (float64(b.H)-side)/2, side, 1.8*p.mon.scale, tint, all)
 			}
 		}
+	}
+	if p.film.path != "" { // độ dài ở góc trái dưới, để biết đây là video chứ không phải ảnh
+		text := clock(p.film.length)
+		size := p.back.write(all, text, p.px(12), 0, true)
+		tag := image.Rect(p.px(8), b.H-p.px(8+4)-size.Y, p.px(8+12)+size.X, b.H-p.px(8))
+		b.Fill(tag, 4*p.mon.scale, darkTheme.ground, 0.8, all)
+		p.back.write(image.Rect(tag.Min.X+p.px(6), tag.Min.Y+p.px(2), tag.Max.X, tag.Max.Y), text, p.px(12), darkTheme.text, false)
 	}
 	frame(b, all, 8*p.mon.scale, 1, s.edge) // khung nằm trên trang cùng màu vẫn phải thấy mép
 	invalidate(p.hwnd, all)
@@ -187,12 +217,16 @@ func (p *preview) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, boo
 		p.paint()
 		p.hideAfter(previewFor / 2)
 	case wmLUp:
-		pic, mon, n := p.pic, p.mon, p.notice
+		pic, f, mon, n := p.pic, p.film, p.mon, p.notice
 		p.hide()
 		switch {
 		case n.link != "":
 			go open(n.link)
 		case n.said != "":
+		case f.path != "" && at == rightHalf:
+			p.a.exportGIF(f, mon)
+		case f.path != "":
+			go open(f.path)
 		case at == rightHalf:
 			p.a.read(pic.img, pic.img.Bounds(), mon)
 		default:

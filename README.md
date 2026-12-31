@@ -1,6 +1,6 @@
 # Snip
 
-Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ không phải khởi động lại mỗi lần. Đọc được chữ (tiếng Việt, tiếng Anh) và mã QR ngay trên máy. Một file exe khoảng 13 MB.
+Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ không phải khởi động lại mỗi lần. Đọc được chữ (tiếng Việt, tiếng Anh) và mã QR ngay trên máy, quay được màn hình ra MP4 và GIF. Một file exe khoảng 13 MB.
 
 ![Trỏ tới đâu viền vùng đó, lăn chuột đổi cỡ, bấm để chụp, rồi đọc chữ theo vùng](docs/demo.gif)
 
@@ -21,6 +21,8 @@ Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ 
 
 `Win+Shift+X`: chọn vùng y như trên, nhưng thứ vào clipboard là chữ trong vùng đó, hoặc nội dung mã QR nếu có. (`Win+Shift+T`, phím đọc chữ sẵn có của Windows, cũng vào đây.) Ảnh vừa chụp cũng đọc được: bấm nửa phải của ảnh thu nhỏ, nửa trái là vẽ. Nhìn lại nội dung hiện ở góc trước khi dùng, nhất là số tiền và số tài khoản: đọc chữ từ ảnh không bao giờ đúng tuyệt đối.
 
+`Win+Shift+R`: chọn vùng y như trên rồi quay luôn. Dừng bằng cách bấm vào thanh nhỏ cạnh vùng quay, hoặc bấm phím đó lần nữa. Video MP4 vào clipboard và thư mục `Videos\Screen Recordings`. Khung nhỏ hiện ra sau đó: bấm nửa trái để xem, nửa phải để xuất GIF; lỡ mất thì vào menu ở khay, mục `Xuất GIF bản quay vừa rồi`. GIF nén kém nên tự thu về tối đa 960 điểm ở cạnh dài, 12 khung mỗi giây, và chỉ lấy một phút đầu. Chưa ghi âm thanh, và mỗi lần chỉ quay được trong một màn hình.
+
 Trong cửa sổ vẽ: `1` bút, `2` mũi tên, `3` khung, `4` bút dạ, `5` che mờ, `6` cắt. `Ctrl+Z`, `Ctrl+Y`. `Enter` là chép, lưu thành file mới rồi đóng; `Ctrl+C` chỉ chép; `Ctrl+S` chỉ lưu. Ảnh gốc không bao giờ bị ghi đè.
 
 ## Tuỳ chỉnh
@@ -31,7 +33,7 @@ Chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt�
 |---|---|
 | Giao diện | theo Windows, luôn sáng, hoặc luôn tối |
 | Tự lưu ảnh | tắt thì ảnh chỉ vào clipboard; trong cửa sổ vẽ vẫn lưu được bằng `Ctrl+S` |
-| Nơi lưu | mặc định là thư mục Screenshots của Windows |
+| Nơi lưu | mặc định là thư mục Screenshots của Windows; bản quay thì luôn vào `Videos\Screen Recordings` |
 | Tên file | ví dụ `Quầy 1 {ngày}-{tháng} {giờ}h{phút}`; bấm các nút bên dưới ô để chèn ngày giờ, gõ không dấu cũng nhận |
 | Ảnh thu nhỏ | ở lại 4 giây, 10 giây, hoặc không hiện |
 | Chạy cùng Windows | bật sẵn từ lần mở đầu tiên |
@@ -46,9 +48,9 @@ Cần Windows 11 (chưa thử trên bản khác) và [Go](https://go.dev/dl/) 1.
 1. Build theo mục [Build](#build) rồi mở `bin\snip.exe`. Từ lần đó app tự chạy cùng Windows.
 2. Dùng thử thấy ổn rồi thì chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt…`, bấm `Đổi…` ở dòng `App chụp mặc định`, rồi chọn Snip cho `MS-SCREENCLIP`. Bước này để phím vẫn mở Snip cả khi cửa sổ quyền admin đang ở trước, hoặc khi Snip bị tắt. Windows không cho app tự làm bước này.
 
-Sau bước 2, `Win+Shift+R` (quay video) đi qua Snip rồi được chuyển lại cho Snipping Tool. Phần chuyển này mới thử với app giả, chưa thử với Snipping Tool thật.
+Sau bước 2, app nào gọi công cụ chụp của Windows rồi chờ lấy ảnh về thì Snip chuyển lại cho Snipping Tool. Phần chuyển này mới thử với app giả, chưa thử với Snipping Tool thật.
 
-**Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên build lại vào đúng chỗ cũ thì không phải làm lại.
+**Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures và Videos. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên build lại vào đúng chỗ cũ thì không phải làm lại.
 
 **Gỡ:** tắt `Chạy cùng Windows` trong `Cài đặt…`, chọn `Thoát`, rồi trong Settings chọn lại Snipping Tool cho `MS-SCREENCLIP`.
 
@@ -56,7 +58,7 @@ Dời thư mục đi chỗ khác thì mở lại `snip.exe` một lần để n�
 
 ## Khi thấy chậm
 
-`%LOCALAPPDATA%\snip\snip.log` ghi từng lần chụp: đi đường nào (`phím`, `link`, `khay`), mấy mili giây thì lớp phủ lên hình, mấy mili giây thì ảnh sẵn sàng, dò ra bao nhiêu vùng trong cửa sổ đang trỏ. Lần đọc chữ thì ghi số ký tự và thời gian, không ghi nội dung.
+`%LOCALAPPDATA%\snip\snip.log` ghi từng lần chụp: đi đường nào (`phím`, `link`, `khay`), mấy mili giây thì lớp phủ lên hình, mấy mili giây thì ảnh sẵn sàng, dò ra bao nhiêu vùng trong cửa sổ đang trỏ. Lần đọc chữ thì ghi số ký tự và thời gian, không ghi nội dung. Lần quay thì ghi cỡ và độ dài.
 
 ## Build
 
@@ -73,10 +75,10 @@ wails3 generate syso -arch amd64 -icon res/icon.ico -manifest res/app.manifest -
 
 ## Test
 
-`go test ./...` chạy cửa sổ thật trên desktop ẩn, không đụng tới màn hình, clipboard hay thư mục ảnh đang dùng. Đo tốc độ trên màn hình thật (người đang dùng máy không thấy gì):
+`go test ./...` chạy cửa sổ thật trên desktop ẩn, không đụng tới màn hình, clipboard hay thư mục ảnh đang dùng. Đo tốc độ chụp và quay trên màn hình thật (người đang dùng máy không thấy gì):
 
 ```powershell
-$env:SNIP_BENCH = 1; go test . -run RealScreen -v -count=1
+$env:SNIP_BENCH = 1; go test . -run TestReal -v -count=1
 ```
 
 App nào hay bị dò vùng sai thì chụp cả cửa sổ đó, bỏ ảnh vào một thư mục rồi chạy lệnh dưới. Mỗi ảnh ra thêm một ảnh `map-*.png`, mỗi vùng một màu:

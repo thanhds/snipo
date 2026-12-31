@@ -172,12 +172,12 @@ func TestReplacesHungApp(t *testing.T) {
 	fresh.Wait()
 }
 
-// Link quay video phải tới đúng app nhận link trước khi có Snip, còn nguyên tham số, dù Snip đang là app mặc định.
+// Link Snip không làm được phải tới đúng app nhận link trước khi có Snip, còn nguyên tham số, dù Snip đang là app mặc định.
 func TestForwardReachesPreviousApp(t *testing.T) {
 	if !onDesktop(t) {
 		return
 	}
-	const link = "ms-screenclip:///?source=HotKey&type=recording"
+	const link = "ms-screenclip://capture/image?rectangle&redirect-uri=app%3A%2F%2Fdone"
 	got := filepath.Join(os.Getenv("LOCALAPPDATA"), "nhận.txt")
 	if os.Getenv("SNIP_TEST_ROLE") == "target" {
 		os.WriteFile(got, []byte(os.Args[len(os.Args)-1]), 0o644)

@@ -1,6 +1,6 @@
 # Snip
 
-App chụp màn hình thay Snipping Tool, viết bằng Go, gọi thẳng Win32, không cgo. Nằm sẵn ở khay hệ thống. Riêng phần đọc chữ chạy trong một tiến trình phụ có WebView2.
+App chụp màn hình thay Snipping Tool, viết bằng Go, gọi thẳng Win32, không cgo. Nằm sẵn ở khay hệ thống. Hai thứ nặng chạy trong tiến trình phụ: đọc chữ (WebView2) và quay màn hình (Media Foundation).
 
 ## Vì sao có app này
 
@@ -15,11 +15,11 @@ App chụp màn hình thay Snipping Tool, viết bằng Go, gọi thẳng Win32,
 
 Có: chụp vùng, cửa sổ, cả màn hình; tự chép vào clipboard; tự lưu vào thư mục Screenshots với đúng kiểu tên của Snipping Tool; vẽ nhanh trong cửa sổ riêng (bút, mũi tên, khung, bôi vàng, che mờ, cắt, hoàn tác).
 
-Thêm sau: đọc chữ và mã QR, dò vùng bên trong cửa sổ; mỗi thứ có mục riêng ở dưới.
+Thêm sau: đọc chữ và mã QR, dò vùng bên trong cửa sổ, quay màn hình và xuất GIF, trang cài đặt; mỗi thứ có mục riêng ở dưới.
 
-Không: quay video, viết chữ lên ảnh, hẹn giờ.
+Không: ghi âm thanh khi quay, cắt ghép video, viết chữ lên ảnh, hẹn giờ.
 
-Hỏng là khi: bấm phím mà không lên; lên mà phải chờ; làm mất ảnh; làm hỏng Win+Shift+R đang dùng được.
+Hỏng là khi: bấm phím mà không lên; lên mà phải chờ; làm mất ảnh hay bản quay.
 
 ## Cách làm đã chọn
 
@@ -90,7 +90,7 @@ Các hằng số đều đã thử lệch đi: `alike` 0 còn 77%, 4 còn 75%; `
 - **Đường dự phòng:** đứng tên nhận link `ms-screenclip`. Hook không thấy phím (cửa sổ quyền admin đang ở trước, app bị tắt) thì `explorer` mở `snip.exe` với link đó; tiến trình mới báo cho app đang chạy rồi thoát, hoặc tự thành app chính. Windows bắt người dùng tự chọn app mặc định trong Settings, app không tự đổi được.
 - Mở một bản build khác khi Snip đang chạy thì bản đang chạy nhường chỗ (`wmLeave`), phân biệt bằng giờ sửa của file exe. Thiếu cái này thì bản mới âm thầm nhờ bản cũ rồi thoát, người dùng tưởng đã lên bản mới: đã xảy ra thật.
 - App bị treo thì hook để phím đi tiếp cho `explorer`; Snip mới được mở ra sẽ kết thúc cái cũ rồi thay chỗ.
-- Link có `type=textExtractor` (Win+Shift+T) thì mở chế độ đọc chữ. Link có `type=recording` (Win+Shift+R) hay dạng gọi từ app khác thì chuyển lại cho Snipping Tool.
+- Link có `type=textExtractor` (Win+Shift+T) thì mở chế độ đọc chữ. Link có `type=recording` (Win+Shift+R) thì mở chế độ quay. Dạng gọi từ app khác, có chờ kết quả trả về, thì chuyển lại cho Snipping Tool.
 
 ## Sau khi chọn
 
@@ -114,6 +114,29 @@ Cửa sổ vẽ: Enter là xong (chép, lưu thành file mới, đóng). Bản g
 Đo ngày 30/12/2026, chữ dựng bằng GDI, 8 font, 12-18 px: tiếng Việt sai 3,8% số từ (riêng Cascadia Mono khoảng 13%). Ba dòng chữ mất 0,2-0,35 giây, 2.400 ký tự mất 2,9 giây, lần đầu cộng thêm khoảng 1,5 giây để mở bộ đọc. Lúc bộ đọc đang mở tốn khoảng 290 MB RAM.
 
 Bẫy: `corePath`, `workerPath`, `langPath` trong `ocr/web/ocr.js` thiếu cái nào là Tesseract.js tự lên CDN tải cái đó.
+
+## Quay màn hình và GIF
+
+`Win+Shift+R` mở cùng lớp phủ đó, viền đỏ. Chọn xong là quay luôn, không đếm ngược. Viền quanh vùng quay và thanh dừng được loại khỏi video bằng `WDA_EXCLUDEFROMCAPTURE`, như lớp tối. Đã thử trên màn hình thật: đặt một cửa sổ mang cờ đó vào vùng đang quay thì hình lấy về không đổi điểm nào, bỏ cờ đi thì đổi 100%.
+
+**Tiến trình phụ.** Bộ mã hoá của card hình để lại khoảng 65 MB trong tiến trình cho tới khi thoát, và trình điều khiển có lỗi thì kéo sập cả tiến trình. Nên việc quay, xuất GIF nằm trong `snip.exe --film` (`film.go`), xong việc là thoát. Nó được mở ngay khi bấm phím, vì nạp bộ mã hoá lần đầu mất 0,6-0,7 giây, vừa bằng lúc người dùng chọn vùng. App chính báo dừng bằng cách đóng đường gửi lệnh; app chính có chết thì đường đó cũng đứt, nên bản quay vẫn được lưu trọn.
+
+**Lấy hình.** Đo ngày 31/12/2026, một khung 1920×1080:
+
+| | Màn hình laptop (card AMD) | Màn hình ngoài (card NVIDIA) |
+|---|---|---|
+| **Desktop Duplication (chọn)** | 2,5 ms | 9 ms |
+| GDI | 20,5 ms | |
+
+Desktop Duplication còn cho biết khi nào màn hình không đổi. GDI giữ làm đường lùi, cho màn hình xoay dọc hay khi Windows từ chối. Windows.Graphics.Capture chưa thử: phải qua WinRT, và mặc định Windows vẽ thêm viền vàng quanh màn hình. Cả hai cách đang dùng đều không có con trỏ chuột nên `film.go` tự vẽ vào.
+
+**Mã hoá** H.264 bằng Media Foundation, ưu tiên bộ mã hoá của card hình. Gói `video` tự đổi màu sang NV12, chỉ những hàng có thay đổi: để Media Foundation đổi thì tốn hơn 20 ms CPU mỗi khung, và nó tự chèn thêm khung. Quay thật cả màn hình 1920×1080 đạt 29 khung/giây trên cả hai màn hình (đích là 30), khoảng cách giữa hai khung lớn nhất 41 ms, tốn 16-32% một nhân khi màn hình ít đổi. Khung nào cũng đổi hết, như xem phim, thì vẫn 29 khung/giây và tốn 37-45% một nhân. Máy bận tới mức lỡ nhịp thì lấy hình ngay khi rảnh, nên chậm bao nhiêu giảm bấy nhiêu khung chứ không tụt còn một nửa. Khung thứ hai tới sau 0,2 giây, còn khung đầu đứng yên trong lúc đó. Chụp ảnh giữa lúc đang quay cả màn hình thì lớp phủ lên sau 18 ms thay vì 14,5 ms.
+
+**Không mất bản quay.** Lúc quay, video ghi thẳng vào `%LOCALAPPDATA%\snip\quay` dạng MP4 rời khúc, đọc được cả khi đứt giữa chừng: giết tiến trình sau 600 khung thì cứu được 594; giết trong nửa giây đầu thì chưa có gì để cứu. Quay xong mới chép sang MP4 thường trong `Videos\Screen Recordings`, không mã hoá lại. Chưa chép được (Defender chặn, đĩa đầy) thì bản kia nằm nguyên, lần mở Snip sau tự thử lại.
+
+**GIF** ghi thẳng ra file từng khung (`anim`): chỉ phần khác khung trước, bảng màu riêng cho mỗi khung, lệch dưới 6 mức màu thì coi như không đổi để nhiễu do nén video không sinh khung mới. Bản quay 15 giây cỡ 1484×908 xuất mất 4-5 giây; thao tác bình thường ra khoảng 0,3 MB, cuộn trang liên tục ra 14 MB. Vì vậy mới giới hạn 960 điểm, 12 khung/giây, một phút.
+
+Bẫy: thuộc tính "đưa mục lục lên đầu file" của Media Foundation (`MF_MPEG4SINK_MOOV_BEFORE_MDAT`) làm hỏng dữ liệu khi chép H.264 không mã hoá lại. Bộ mã hoá phần mềm mặc định dùng khung B, làm cả phim lệch đi vài khung.
 
 ## Cài đặt
 
@@ -141,8 +164,8 @@ Trang này là một tiến trình riêng, `snip.exe --settings`, vì hai lẽ:
 Test chạy trên desktop ẩn, với màn hình, clipboard và registry giả, nên những thứ sau chưa ai xác nhận:
 
 - Đứng tên app mặc định rồi thoát Snip, bấm phím thì Windows có mở lại nó không. Chưa có gì chứng minh Windows 11 build 26220 tôn trọng lựa chọn này.
-- Win+Shift+R (quay video) sau khi Snip là app mặc định.
+- Quay màn hình: cả lượt từ lúc bấm phím tới lúc dán video ra app khác, khoá máy hay đổi độ phân giải giữa chừng, màn hình rộng quá 4096 điểm.
 - Bấm phím khi cửa sổ quyền admin, menu hay Start đang mở.
-- Trong trang cài đặt: gõ tiếng Việt vào ô mẫu tên, hộp chọn thư mục của Windows, thư mục bị Defender chặn, ổ mạng thật.
+- Trong trang cài đặt: gõ tiếng Việt vào ô mẫu tên, thư mục bị Defender chặn, ổ mạng thật.
 - Màn hình có tỉ lệ khác 100%. Bộ dò vùng nhiều khả năng phải chỉnh lại từ 150% trở đi.
 - Windows 10.

@@ -13,12 +13,12 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 
+	"snip/com"
 	"snip/draw"
 )
 
@@ -188,7 +188,7 @@ func (s *settings) move() {
 		err := within(func() error { return tryFolder(dir) })
 		s.run(func() {
 			if err != nil {
-				_, text, link := saveTrouble(err)
+				_, text, link := saveTrouble("ảnh", err)
 				if e := (*fs.PathError)(nil); link == "" && errors.As(err, &e) {
 					text = e.Err.Error()
 				}
@@ -594,29 +594,25 @@ func (s *settings) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bo
 var pickFolder = func(owner uintptr, from string) string {
 	windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED)
 	defer windows.CoUninitialize()
-	method := func(object uintptr, n int, args ...uintptr) uintptr { // gọi hàm thứ n của một đối tượng COM
-		table := *(*uintptr)(ptr(object))
-		r, _, _ := syscall.SyscallN(*(*uintptr)(ptr(table + uintptr(n)*8)), append([]uintptr{object}, args...)...)
-		return uintptr(uint32(r))
-	}
-	guid := func(s string) uintptr { g, _ := windows.GUIDFromString(s); return uintptr(unsafe.Pointer(&g)) }
 	var dialog, item, path uintptr
-	if call(ole32, "CoCreateInstance", guid("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"), 0, 1, guid("{D57C7288-D4AD-4768-BE02-9D969532D960}"), uintptr(unsafe.Pointer(&dialog))) != 0 {
+	if call(ole32, "CoCreateInstance", uintptr(unsafe.Pointer(com.ID("{DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7}"))), 0, 1,
+		uintptr(unsafe.Pointer(com.ID("{D57C7288-D4AD-4768-BE02-9D969532D960}"))), uintptr(unsafe.Pointer(&dialog))) != 0 {
 		return ""
 	}
-	defer method(dialog, 2)
+	defer com.Free(dialog)
 	var flags uint32
-	method(dialog, 10 /*GetOptions*/, uintptr(unsafe.Pointer(&flags)))
-	method(dialog, 9 /*SetOptions*/, uintptr(flags|0x20|0x40 /*PICKFOLDERS | FORCEFILESYSTEM*/))
-	if shell("SHCreateItemFromParsingName", uintptr(unsafe.Pointer(utf16(from))), 0, guid("{43826D1E-E718-42EE-BC55-A1E261C37BFE}"), uintptr(unsafe.Pointer(&item))) == 0 {
-		method(dialog, 12 /*SetFolder*/, item)
-		method(item, 2)
+	com.Call(dialog, 10 /*GetOptions*/, uintptr(unsafe.Pointer(&flags)))
+	com.Call(dialog, 9 /*SetOptions*/, uintptr(flags|0x20|0x40 /*PICKFOLDERS | FORCEFILESYSTEM*/))
+	if shell("SHCreateItemFromParsingName", uintptr(unsafe.Pointer(utf16(from))), 0, uintptr(unsafe.Pointer(com.ID("{43826D1E-E718-42EE-BC55-A1E261C37BFE}"))),
+		uintptr(unsafe.Pointer(&item))) == 0 {
+		com.Call(dialog, 12 /*SetFolder*/, item)
+		com.Free(item)
 	}
-	if method(dialog, 3 /*Show*/, owner) != 0 || method(dialog, 20 /*GetResult*/, uintptr(unsafe.Pointer(&item))) != 0 {
+	if com.Call(dialog, 3 /*Show*/, owner) != nil || com.Call(dialog, 20 /*GetResult*/, uintptr(unsafe.Pointer(&item))) != nil {
 		return ""
 	}
-	defer method(item, 2)
-	if method(item, 5 /*GetDisplayName*/, 0x80058000 /*FILESYSPATH*/, uintptr(unsafe.Pointer(&path))) != 0 {
+	defer com.Free(item)
+	if com.Call(item, 5 /*GetDisplayName*/, 0x80058000 /*FILESYSPATH*/, uintptr(unsafe.Pointer(&path))) != nil {
 		return ""
 	}
 	defer windows.CoTaskMemFree(ptr(path))

@@ -37,6 +37,10 @@ func main() {
 		serveSettings()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == filmFlag {
+		serveFilm(os.Args[2:], os.Stdin, os.Stdout)
+		return
+	}
 	runtime.LockOSThread() // cửa sổ, COM và quyền giữ mutex đều gắn với luồng này
 	var link string
 	if len(os.Args) > 1 && isLink(os.Args[1]) {
@@ -72,6 +76,7 @@ func main() {
 	a.notify = a.say
 	a.showTray()
 	a.watchKeys()
+	go a.rescue()
 	if link != "" {
 		a.overlay.begin("link, app chưa chạy", m, time.Now().Add(-age()))
 	} else {
@@ -97,7 +102,9 @@ func main() {
 			title = "Đã lên bản mới"
 		}
 		if title != "" {
-			a.run(func() { a.notify(title, "Win+Shift+S chụp, Win+Shift+X đọc chữ và mã QR", "") })
+			a.run(func() {
+				a.notify(title, "Win+Shift+S chụp, Win+Shift+X đọc chữ và mã QR, Win+Shift+R quay", "")
+			})
 		}
 	}()
 	a.loop()

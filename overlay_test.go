@@ -422,6 +422,16 @@ func TestCompose(t *testing.T) {
 	check("đang kéo", image.Rect(70, 50, 111, 161), image.Rect(68, 48, 113, 163))
 	step(func() { o.pick.move(image.Pt(400, 400)) }) // quá mép
 	check("kéo quá mép", image.Rect(70, 50, 300, 200), image.Rect(68, 48, 302, 202))
+
+	seen := map[uint32]bool{} // mỗi việc một màu viền, để nhìn là biết đang chụp, đọc chữ hay quay
+	for m := range o.pointers {
+		o.mode = mode(m)
+		o.compose(o.back.Bounds())
+		seen[o.back.Pix[48*300+100]] = true
+	}
+	if len(seen) != len(o.pointers) {
+		t.Errorf("%d việc mà chỉ có %d màu viền", len(o.pointers), len(seen))
+	}
 }
 
 // Con trỏ phải thấy rõ trên mọi nền, nhất là nền trắng đã làm tối một nửa: con trỏ có sẵn của Windows đảo màu nền nên ở đó nó tàng

@@ -128,12 +128,13 @@ type overlay struct {
 	want       image.Rectangle                       // đã chọn xong nhưng ảnh chưa về; đúng một điểm thì là một cú bấm
 	edge       int
 	before     uintptr    // cửa sổ đang dùng trước đó, để trả lại focus
-	pointers   [2]uintptr // con trỏ chuột theo mode
+	pointers   [3]uintptr // con trỏ chuột theo mode
 }
 
 func newOverlay(a *app) *overlay {
 	o := &overlay{a: a}
 	o.pointers[shoot] = pointer([]draw.Pt{{X: -10}, {X: 10}}, []draw.Pt{{Y: -10}, {Y: 10}})
+	o.pointers[film] = o.pointers[shoot]
 	o.pointers[read] = pointer([]draw.Pt{{Y: -7}, {Y: 7}}, []draw.Pt{{X: -3, Y: -8}, {X: -1, Y: -8}}, []draw.Pt{{X: 1, Y: -8}, {X: 3, Y: -8}},
 		[]draw.Pt{{X: -3, Y: 8}, {X: -1, Y: 8}}, []draw.Pt{{X: 1, Y: 8}, {X: 3, Y: 8}})
 	o.dim = newWindow(classDim, "", exLayered|exTopmost|exTool|exNoActivate, wsPopup, image.Rectangle{}, o.handle)
@@ -178,8 +179,13 @@ func pointer(strokes ...[]draw.Pt) uintptr {
 	}{0, spot, spot, mask, c.bmp})))
 }
 
-// begin mở lớp phủ. Đang mở mà bấm lại thì làm lại từ đầu, nên không có trạng thái nào làm phím này mất tác dụng.
+// begin mở lớp phủ. Đang mở mà bấm lại thì làm lại từ đầu, nên không có trạng thái nào làm phím này mất tác dụng. Riêng phím quay
+// thì đang quay mà bấm lại là dừng.
 func (o *overlay) begin(src string, m mode, pressed time.Time) {
+	if m == film && o.a.rec != nil {
+		o.a.cut()
+		return
+	}
 	o.close()
 	o.a.preview.hide() // kẻo nó lọt vào ảnh mới
 	o.open, o.mode, o.since = true, m, pressed
@@ -196,8 +202,11 @@ func (o *overlay) begin(src string, m mode, pressed time.Time) {
 	for _, k := range [...]uintptr{vkEscape, vkReturn} { // nhận phím mà không cần focus
 		user("RegisterHotKey", o.a.hwnd, k, 0x4000 /*NOREPEAT*/, k)
 	}
-	if m == read {
+	switch m {
+	case read:
 		go o.a.warm() // nạp bộ đọc trong lúc người dùng còn đang chọn
+	case film:
+		o.a.ready()
 	}
 	go func() {
 		windows := windowRects(o.dim, o.win)
@@ -267,6 +276,8 @@ func (o *overlay) close() {
 		return
 	}
 	o.open, o.want, o.pick.pressed = false, image.Rectangle{}, false
+	o.a.spare.rest()
+	o.a.spare = nil
 	for _, k := range [...]uintptr{vkEscape, vkReturn} {
 		user("UnregisterHotKey", o.a.hwnd, k)
 	}
@@ -287,6 +298,14 @@ func (o *overlay) finish(r image.Rectangle) {
 		return
 	}
 	m, wide := o.mode, r
+	if m == film {
+		c := o.a.spare
+		o.a.spare = nil // nếu không thì đóng lớp phủ là cho nó nghỉ
+		o.close()
+		dwm("DwmFlush") // lớp phủ biến khỏi màn hình rồi mới quay
+		o.a.record(r, c)
+		return
+	}
 	if m == read { // lấy dư ra xung quanh: kéo lẹm vào mã QR thì vẫn đọc được
 		wide = r.Inset(-24 - max(r.Dx(), r.Dy())/5).Intersect(o.pick.all)
 	}
@@ -390,9 +409,6 @@ func (o *overlay) compose(r image.Rectangle) {
 			copy(to[lit.Min.X-r.Min.X:lit.Max.X-r.Min.X], from[lit.Min.X-r.Min.X:])
 		}
 	}
-	tint := uint32(accent)
-	if o.mode == read { // viền khác màu và con trỏ chữ I là đủ để biết đang đọc chữ chứ không chụp
-		tint = palette[1]
-	}
+	tint := [...]uint32{shoot: accent, read: palette[1], film: palette[0]}[o.mode] // nhìn màu viền là biết đang chụp, đọc chữ hay quay
 	outline(&o.back.Image, ring, o.edge, tint, r)
 }

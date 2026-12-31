@@ -71,7 +71,7 @@ func setup(exe string) (first bool, err error) {
 		err = setAutostart(true, exe)
 	}
 	if now := linkHandler(); now != "" && now != progID {
-		err = errors.Join(err, setValue("Snip", "Previous", now)) // để trả lại link quay video
+		err = errors.Join(err, setValue("Snip", "Previous", now)) // để trả lại những link Snip không làm được
 	}
 	changed := false
 	for _, v := range [...][3]string{
@@ -108,8 +108,8 @@ func linkHandler() string {
 	return windows.UTF16ToString(b[:])
 }
 
-// purpose cho biết link này nhờ làm gì. ours là false với quay video (type=recording) và lời gọi từ app khác có chờ kết quả trả về
-// (ms-screenclip://capture/...): những thứ đó Snip không làm được.
+// purpose cho biết link này nhờ làm gì. ours là false với lời gọi từ app khác có chờ kết quả trả về (ms-screenclip://capture/...):
+// thứ đó Snip không làm được.
 func purpose(uri string) (m mode, ours bool) {
 	u, err := url.Parse(uri)
 	if err != nil {
@@ -124,6 +124,8 @@ func purpose(uri string) (m mode, ours bool) {
 		return shoot, true
 	case "textExtractor":
 		return read, true
+	case "recording":
+		return film, true
 	}
 	return shoot, false
 }

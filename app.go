@@ -43,6 +43,9 @@ type app struct {
 	warm    func()                                             // nạp sẵn bộ đọc chữ
 	text    func(g *image.Gray, scale float64) (string, error) // đọc chữ trong ảnh
 	idle    chan struct{}                                      // đóng khi out đã đóng và mọi ảnh đã xong
+	rec     *recorder                                          // đang quay thì là lượt quay đó
+	spare   *crew                                              // tiến trình phụ mở sẵn trong lúc chọn vùng để quay
+	film    reel                                               // bản quay gần nhất
 }
 
 // mode là việc sẽ làm với vùng vừa chọn.
@@ -51,13 +54,15 @@ type mode int
 const (
 	shoot mode = iota // chép và lưu ảnh
 	read              // chép chữ hoặc nội dung mã QR
+	film              // quay video
 )
 
-// picture là thứ chờ được đưa vào clipboard hay ra file: một ảnh, hoặc một đoạn chữ.
+// picture là thứ chờ được đưa vào clipboard hay ra file: một ảnh, một đoạn chữ, hoặc một file có sẵn.
 type picture struct {
 	img  *draw.Image
 	name string // tên file, chưa có đuôi
 	text string // có thì đây là chữ, không phải ảnh
+	file string // có thì đây là đường dẫn một file đã nằm trên đĩa
 
 	copy, save bool                     // vào clipboard, ra file
 	sole       bool                     // chưa có bản nào khác: chép hỏng thì phải lưu thành file
@@ -131,6 +136,10 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 				return busy, true
 			}
 		}
+		if a.rec != nil {
+			a.notify("Có bản Snip mới", "Dừng quay rồi mở lại snip.exe", "")
+			return busy, true
+		}
 		a.quit()
 		return leaving, true
 	case wmSetting, wmDress:
@@ -166,9 +175,12 @@ func (a *app) deliver() {
 		copied := false
 		if p.copy {
 			var err error
-			if p.text != "" {
+			switch {
+			case p.text != "":
 				err = setText(p.text)
-			} else {
+			case p.file != "":
+				err = setFile(p.file)
+			default:
 				err = setClipboard(png, dib(p.img))
 			}
 			if copied = err == nil; !copied {
@@ -203,7 +215,7 @@ func (a *app) store(name string, png []byte, copied bool) (saved bool) {
 	if err == nil {
 		return true
 	}
-	title, text, link := saveTrouble(err)
+	title, text, link := saveTrouble("ảnh", err)
 	if home, e := saveDir(); e == nil && !strings.EqualFold(home, dir) && put(home, name, png) == nil {
 		saved = true
 		if link == "" { // thông báo của Windows chỉ chứa 255 ký tự: nêu lý do, bỏ đường dẫn nằm trong lỗi
@@ -222,6 +234,7 @@ func (a *app) store(name string, png []byte, copied bool) (saved bool) {
 
 // quit thoát app; loop trả về rồi finish lưu nốt những ảnh đang dở.
 func (a *app) quit() {
+	a.cut()
 	a.tray(2, notifyIcon{})
 	user("PostQuitMessage", 0)
 }

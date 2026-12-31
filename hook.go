@@ -39,7 +39,7 @@ func (f *keyFilter) step(msg, vk, ms uint32, held func(int) bool) (swallow, fire
 var shortcuts = [...]struct {
 	vk   uint32
 	mode mode
-}{{'S', shoot}, {'X', read}, {'T', read}}
+}{{'S', shoot}, {'X', read}, {'T', read}, {'R', film}}
 
 // watchKeys bắt các phím tắt rồi gọi trigger.
 func (a *app) watchKeys() {

@@ -3,13 +3,17 @@ package main
 import (
 	"fmt"
 	"image"
+	"math"
 	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"snip/video"
 )
 
 // TestRealScreen đo độ trễ trên màn hình thật. Lớp tối gần như trong suốt, cửa sổ ảnh không bao giờ lộ ra, không nhận chuột,
@@ -130,4 +134,105 @@ func TestRealScreen(t *testing.T) {
 	}
 	slices.Sort(lag)
 	t.Logf("từ lúc phím vào hệ thống tới lúc hook thấy: trung vị %.2f ms, tệ nhất %.2f ms", lag[len(lag)/2], lag[len(lag)-1])
+}
+
+// TestRealFilm quay thật từng màn hình trong vài giây vào file tạm rồi xoá, để biết có đủ 30 khung mỗi giây không và tốn bao nhiêu
+// CPU; sau đó tới lúc nặng nhất, khi khung nào cũng khác hẳn khung trước. Không có cửa sổ nào hiện ra. Chỉ chạy khi được gọi:
+//
+//	SNIP_BENCH=1 go test . -run RealFilm -v -count=1
+func TestRealFilm(t *testing.T) {
+	if os.Getenv("SNIP_BENCH") == "" {
+		t.Skip("đặt SNIP_BENCH=1 để đo")
+	}
+	user("SetProcessDpiAwarenessContext", ^uintptr(3))
+	video.Session(func() {
+		start := time.Now()
+		video.Warm()
+		t.Logf("nạp bộ mã hoá lần đầu: %v", time.Since(start).Round(time.Millisecond))
+		for all, p := desktop(), desktop().Min; p.X < all.Max.X; {
+			r := monitorAt(p.Add(image.Pt(1, all.Dy()/2))).full
+			filmed(t, fmt.Sprint("màn hình ", r), r)
+			p.X = r.Max.X
+		}
+		const w, h = 1920, 1080
+		for name, colour := range map[string]func(x, y, i int) uint32{
+			"cuộn trang chữ": func(x, y, i int) uint32 {
+				if y += i * 36; y%21 < 10 && (x*7+y/21*13)%5 < 2 {
+					return 0x303030
+				}
+				return 0xFFFFFF
+			},
+			"phim": func(x, y, i int) uint32 {
+				v := uint32(128 + 60*math.Sin(float64(x)/90+float64(i)) + 50*math.Cos(float64(y)/70-float64(i)))
+				return v<<16 | (255-v)<<8 | uint32(x*255/w)
+			},
+		} {
+			m := &movie{}
+			for i := range m.pages {
+				m.pages[i] = make([]uint32, w*h)
+				for k := range m.pages[i] {
+					m.pages[i][k] = colour(k%w, k/w, i)
+				}
+			}
+			watch = func(image.Rectangle) (source, error) { return m, nil }
+			filmed(t, name, image.Rect(0, 0, w, h))
+		}
+	})
+}
+
+// movie là màn hình đổi liên tục. Chờ 9 ms rồi mới đưa hình, bằng thời gian card NVIDIA của máy này chép một khung 1080p.
+type movie struct {
+	pages [8][]uint32
+	n     int
+}
+
+func (m *movie) Next(pix []uint32) (bool, error) {
+	time.Sleep(9 * time.Millisecond)
+	m.n++
+	copy(pix, m.pages[m.n%len(m.pages)])
+	return true, nil
+}
+
+func (*movie) Close() {}
+
+// filmed quay vùng r trong bốn giây bằng đúng mã của app rồi kể lại nhịp khung và phần CPU đã tốn.
+func filmed(t *testing.T, name string, r image.Rectangle) {
+	busy := func() time.Duration {
+		var a, b, k, u windows.Filetime
+		windows.GetProcessTimes(windows.CurrentProcess(), &a, &b, &k, &u)
+		full := func(f windows.Filetime) int64 { return int64(f.HighDateTime)<<32 + int64(f.LowDateTime) }
+		return time.Duration(full(k)+full(u)) * 100
+	}
+	part, stop := filepath.Join(t.TempDir(), "a.mp4"), make(chan struct{})
+	start, used := time.Now(), busy()
+	var first time.Duration
+	time.AfterFunc(4*time.Second, func() { close(stop) })
+	_, length, err := roll(order{r, part}, stop, func() { first = time.Since(start) })
+	used = busy() - used
+	if err != nil {
+		t.Error(name, err)
+		return
+	}
+	st, _ := os.Stat(part)
+	in, err := video.Open(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer in.Close()
+	var times []time.Duration
+	for {
+		_, at, err := in.Next()
+		if err != nil {
+			break
+		}
+		times = append(times, at)
+	}
+	var gaps []float64
+	for i := 2; i < len(times); i++ {
+		gaps = append(gaps, float64((times[i]-times[i-1]).Microseconds())/1000)
+	}
+	slices.Sort(gaps)
+	t.Logf("%s: %.1f khung/giây, khoảng cách trung vị %.1f ms, p95 %.1f, lớn nhất %.1f; khung đầu sau %v, khung hai ở %v; CPU %.0f%% một nhân; %.1f Mbps",
+		name, float64(len(times))/length.Seconds(), gaps[len(gaps)/2], gaps[len(gaps)*95/100], gaps[len(gaps)-1], first.Round(time.Millisecond), times[1].Round(time.Millisecond),
+		100*used.Seconds()/length.Seconds(), float64(st.Size())*8/length.Seconds()/1e6)
 }

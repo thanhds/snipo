@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -120,7 +121,7 @@ func TestSaveTrouble(t *testing.T) {
 		blocked bool
 	}{"Defender chặn": {denied, true, true}, "thư mục cấm ghi, Defender không bật": {denied, false, false}, "lỗi khác khi Defender bật": {other, true, false}} {
 		folderGuard = func() bool { return c.guard }
-		title, text, link := saveTrouble(c.err)
+		title, text, link := saveTrouble("ảnh", c.err)
 		if blocked := link != ""; blocked != c.blocked {
 			t.Errorf("%s: %q %q %q", name, title, text, link)
 		}
@@ -130,6 +131,23 @@ func TestSaveTrouble(t *testing.T) {
 		if !c.blocked && text != c.err.Error() {
 			t.Errorf("%s: lời của Windows bị mất: %q", name, text)
 		}
+	}
+}
+
+// Nội dung CF_HDROP phải được chính Windows đọc ra đúng đường dẫn, kể cả tên tiếng Việt.
+func TestDropped(t *testing.T) {
+	const path = "D:\\Ảnh động\\bản quay (1).gif"
+	b := dropped(path)
+	h := kernel("GlobalAlloc", 0 /*FIXED*/, uintptr(len(b)))
+	defer kernel("GlobalFree", h)
+	copy(unsafe.Slice((*byte)(ptr(h)), len(b)), b)
+	if n := shell("DragQueryFileW", h, 0xFFFFFFFF, 0, 0); n != 1 {
+		t.Fatalf("có %d file", n)
+	}
+	var got [260]uint16
+	shell("DragQueryFileW", h, 0, uintptr(unsafe.Pointer(&got)), uintptr(len(got)))
+	if s := windows.UTF16ToString(got[:]); s != path {
+		t.Errorf("đọc ra %q", s)
 	}
 }
 

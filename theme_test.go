@@ -131,16 +131,16 @@ func TestThemeFollowsChoice(t *testing.T) {
 }
 
 func TestTrayMenu(t *testing.T) {
-	m := newMenu()
+	m := new(app).newMenu()
 	defer user("DestroyMenu", m)
-	for id, want := range map[uintptr]string{snap: "Chụp", words: "Đọc chữ", folder: "Mở thư mục ảnh", configure: "Cài đặt…", quit: "Thoát"} {
+	for id, want := range map[uintptr]string{snap: "Chụp", words: "Đọc chữ", filming: "Quay màn hình", folder: "Mở thư mục ảnh", configure: "Cài đặt…", quit: "Thoát"} {
 		var b [64]uint16
 		user("GetMenuStringW", m, id, uintptr(unsafe.Pointer(&b)), uintptr(len(b)), 0)
 		if got := windows.UTF16ToString(b[:]); !strings.HasPrefix(got, want) {
 			t.Errorf("mục %d là %q, muốn %q", id, got, want)
 		}
 	}
-	if n := user("GetMenuItemCount", m); n != 7 {
-		t.Errorf("menu có %d dòng, muốn 7", n)
+	if n := user("GetMenuItemCount", m); n != 8 {
+		t.Errorf("menu có %d dòng, muốn 8", n)
 	}
 }

@@ -75,13 +75,12 @@ func TestShortcuts(t *testing.T) {
 	for _, s := range shortcuts {
 		got[s.vk] = s.mode
 	}
-	if want := (map[uint32]mode{'S': shoot, 'X': read, 'T': read}); !maps.Equal(got, want) {
+	if want := (map[uint32]mode{'S': shoot, 'X': read, 'T': read, 'R': film}); !maps.Equal(got, want) {
 		t.Errorf("%v, muốn %v", got, want)
 	}
 }
 
-// Chỉ nhận phần chụp ảnh và đọc chữ. Quay video và lời gọi từ app khác phải trả lại cho Snipping Tool, nếu không là làm hỏng
-// Win+Shift+R.
+// Nhận phần chụp ảnh, đọc chữ và quay. Lời gọi từ app khác có chờ kết quả thì phải trả lại cho Snipping Tool.
 func TestPurpose(t *testing.T) {
 	const none = -1
 	for uri, want := range map[string]mode{
@@ -90,7 +89,7 @@ func TestPurpose(t *testing.T) {
 		"ms-screenclip:?source=QuickActions":                                       shoot,
 		"ms-screenclip:":                                                           shoot,
 		"MS-SCREENCLIP:///?source=HotKey":                                          shoot,
-		"ms-screenclip:///?source=HotKey&type=recording":                           none,
+		"ms-screenclip:///?source=HotKey&type=recording":                           film,
 		"ms-screenclip://?source=HotKey&type=textExtractor":                        read,
 		"ms-screenclip://capture/image?rectangle&redirect-uri=app%3A%2F%2Fdone":    none,
 		"ms-screenclip://capture/video?user-agent=x&redirect-uri=app%3A%2F%2Fdone": none,
