@@ -33,6 +33,10 @@ func main() {
 		serveReader()
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == settingsFlag {
+		serveSettings()
+		return
+	}
 	runtime.LockOSThread() // cửa sổ, COM và quyền giữ mutex đều gắn với luồng này
 	var link string
 	if len(os.Args) > 1 && isLink(os.Args[1]) {

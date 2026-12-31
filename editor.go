@@ -61,7 +61,14 @@ type editor struct {
 func (a *app) edit(p picture, mon monitor) {
 	e := &editor{a: a, name: p.name, doc: draw.Doc{Base: p.img}, width: 3 * mon.scale, scale: mon.scale, hot: -1, held: -1, theme: look()}
 	e.inks[draw.Marker] = 1
+	if !p.save { // chưa có file nào: Ctrl+S phải lưu được cả khi chưa vẽ gì
+		e.saved = ^uint64(0)
+	}
 	e.done, e.live = e.doc.Render(), e.doc.Render()
+	leave := "Chép, lưu rồi đóng (Enter)"
+	if !autosave() {
+		leave = "Chép rồi đóng (Enter)"
+	}
 	never := func() bool { return false }
 	for i, tip := range [...]string{"Bút (1)", "Mũi tên (2)", "Khung (3)", "Bút dạ (4)", "Che mờ (5)", "Cắt (6)"} {
 		t := draw.Tool(i)
@@ -73,7 +80,7 @@ func (a *app) edit(p picture, mon monitor) {
 	e.buttons = append(e.buttons,
 		button{gap: true, icon: draw.IconUndo, ink: -1, tip: "Hoàn tác (Ctrl+Z)", lit: never, do: func() { e.step(e.doc.Undo) }},
 		button{icon: draw.IconRedo, ink: -1, tip: "Làm lại (Ctrl+Y)", lit: never, do: func() { e.step(e.doc.Redo) }},
-		button{gap: true, icon: draw.IconDone, ink: -1, tip: "Chép, lưu rồi đóng (Enter)", lit: never, do: e.finish})
+		button{gap: true, icon: draw.IconDone, ink: -1, tip: leave, lit: never, do: e.finish})
 
 	client := rect{0, 0, int32(max(p.img.W+e.px(32), e.arrange(0))), int32(p.img.H + e.px(barHeight+32))}
 	user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&client)), wsOverlapped, 0, 0, uintptr(mon.scale*96))
@@ -92,14 +99,9 @@ func (a *app) edit(p picture, mon monitor) {
 // dress đặt thanh tiêu đề, tooltip và màu vẽ theo giao diện đang dùng.
 func (e *editor) dress() {
 	e.theme = look()
-	dark, tips, bar := uint32(0), "Explorer", e.theme.bar
-	if e.theme.dark {
-		dark, tips = 1, "DarkMode_Explorer"
-	}
-	dwmSet(e.hwnd, dwmDark, dark)
-	dwmSet(e.hwnd, dwmCaption, bar&0xFF<<16|bar&0xFF00|bar>>16)
+	e.theme.frame(e.hwnd)
 	if e.tips != 0 {
-		call(uxtheme, "SetWindowTheme", e.tips, uintptr(unsafe.Pointer(utf16(tips))), 0)
+		call(uxtheme, "SetWindowTheme", e.tips, uintptr(unsafe.Pointer(utf16(e.theme.controls()))), 0)
 	}
 	if e.back != nil {
 		e.redraw(e.back.Bounds())
@@ -250,7 +252,7 @@ func (e *editor) step(f func() bool) {
 // giữ, để lưu hỏng thì đóng cửa sổ vẫn còn được hỏi.
 func (e *editor) keep(copy, save bool, then func()) {
 	top := e.doc.Top()
-	e.a.out <- picture{e.done.Crop(e.doc.View()), e.name, "", copy, save, func(copied, saved bool) {
+	e.a.out <- picture{img: e.done.Crop(e.doc.View()), name: e.name, copy: copy, save: save, done: func(copied, saved bool) {
 		if copied || saved {
 			e.kept = top
 		}
@@ -267,7 +269,7 @@ func (e *editor) changed() bool { return e.doc.Top() != e.saved }
 // finish ẩn cửa sổ ngay cho nhanh, nhưng chỉ đóng hẳn khi ảnh đã tới nơi; không tới được đâu thì hiện lại.
 func (e *editor) finish() {
 	hide(e.hwnd)
-	e.keep(true, e.changed(), func() {
+	e.keep(true, autosave() && e.changed(), func() {
 		if e.doc.Top() == e.kept {
 			user("DestroyWindow", e.hwnd)
 		} else {

@@ -115,6 +115,9 @@ type bench struct {
 
 func newBench(t *testing.T) *bench {
 	b := &bench{T: t, dir: t.TempDir()}
+	if hive == "Software" {
+		ownHive(t)
+	}
 	grab = func(r image.Rectangle) (*canvas, error) {
 		c, err := newCanvas(r.Dx(), r.Dy())
 		if err != nil {

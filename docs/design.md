@@ -17,7 +17,7 @@ Có: chụp vùng, cửa sổ, cả màn hình; tự chép vào clipboard; tự 
 
 Thêm sau: đọc chữ và mã QR, dò vùng bên trong cửa sổ; mỗi thứ có mục riêng ở dưới.
 
-Không: quay video, viết chữ lên ảnh, hẹn giờ, bảng cài đặt.
+Không: quay video, viết chữ lên ảnh, hẹn giờ.
 
 Hỏng là khi: bấm phím mà không lên; lên mà phải chờ; làm mất ảnh; làm hỏng Win+Shift+R đang dùng được.
 
@@ -115,10 +115,25 @@ Cửa sổ vẽ: Enter là xong (chép, lưu thành file mới, đóng). Bản g
 
 Bẫy: `corePath`, `workerPath`, `langPath` trong `ocr/web/ocr.js` thiếu cái nào là Tesseract.js tự lên CDN tải cái đó.
 
+## Cài đặt
+
+Mở từ menu ở khay hệ thống. Lựa chọn nằm trong `HKCU\Software\Snip`; app đọc thẳng registry đúng lúc cần, không giữ bản sao, nên đổi gì có hiệu lực ngay.
+
+Trang này là một tiến trình riêng, `snip.exe --settings`, vì hai lẽ:
+
+- App chính tắt bộ gõ của Windows cho cả tiến trình để khỏi khựng lúc đổi focus, và đã tắt thì không bật lại được. Ô mẫu tên file cần gõ tiếng Việt, nên phải nằm ở tiến trình khác. UniKey chạy bằng hook nên không phụ thuộc chuyện này; bộ gõ có sẵn của Windows thì có.
+- Trang cài đặt có hỏng cũng không làm mất phím chụp.
+
+Ô mẫu tên là `EDIT` thật của Windows, mọi thứ còn lại tự vẽ cho cùng kiểu với cửa sổ vẽ. Đổi giao diện thì trang này nhắn sang app chính bằng thông điệp riêng `wmDress`; mượn `WM_SETTINGCHANGE` không được vì Windows cấm `PostMessage` thông điệp đó.
+
+**Tên file.** Xem trước và lúc chụp dùng chung hàm `fileName`. Mẫu có hiệu lực ngay cả khi còn gõ dở, nên mẫu nào cũng phải ra một cái tên ghi được: ký tự cấm đổi thành `-`, dài quá thì cắt, trống thì về mẫu mặc định, tên dành riêng như `NUL` thì thêm `_` trên bản Windows nào còn cấm.
+
+**Không mất ảnh.** Chọn thư mục mới thì ghi thử trước khi nhận. Lúc chụp mà thư mục đó không nhận được, hay không trả lời trong 5 giây, thì ảnh sang Screenshots và có thông báo. Mỗi ảnh lưu trong một goroutine riêng, để ổ mạng treo không làm ảnh sau chậm vào clipboard. Đang tắt tự lưu mà clipboard cũng hỏng thì ảnh vẫn được lưu thành file, vì không còn bản nào khác.
+
 ## Quyết định nhỏ (của người viết)
 
 - Không có chữ trên lớp phủ, ảnh thu nhỏ và thanh công cụ; giải thích nằm ở tooltip.
-- Giao diện sáng hay tối theo Windows, hoặc theo lựa chọn trong menu ở khay (`theme.go`). Mọi cặp chữ và nền có test độ tương phản theo WCAG. Lớp phủ không có giao diện: nó chỉ làm tối thứ đang có trên màn hình.
+- Giao diện sáng hay tối theo Windows, hoặc theo lựa chọn trong trang cài đặt (`theme.go`). Mọi cặp chữ và nền có test độ tương phản theo WCAG. Lớp phủ không có giao diện: nó chỉ làm tối thứ đang có trên màn hình.
 - Nhật ký ở `%LOCALAPPDATA%\snip\snip.log` ghi mỗi lần chụp đi đường nào và mất bao nhiêu mili giây, để lần sau thấy chậm thì có số mà xem.
 
 ## Chưa thử trên máy thật
@@ -128,5 +143,6 @@ Test chạy trên desktop ẩn, với màn hình, clipboard và registry giả, 
 - Đứng tên app mặc định rồi thoát Snip, bấm phím thì Windows có mở lại nó không. Chưa có gì chứng minh Windows 11 build 26220 tôn trọng lựa chọn này.
 - Win+Shift+R (quay video) sau khi Snip là app mặc định.
 - Bấm phím khi cửa sổ quyền admin, menu hay Start đang mở.
+- Trong trang cài đặt: gõ tiếng Việt vào ô mẫu tên, hộp chọn thư mục của Windows, thư mục bị Defender chặn, ổ mạng thật.
 - Màn hình có tỉ lệ khác 100%. Bộ dò vùng nhiều khả năng phải chỉnh lại từ 150% trở đi.
 - Windows 10.

@@ -23,20 +23,34 @@ Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ 
 
 Trong cửa sổ vẽ: `1` bút, `2` mũi tên, `3` khung, `4` bút dạ, `5` che mờ, `6` cắt. `Ctrl+Z`, `Ctrl+Y`. `Enter` là chép, lưu thành file mới rồi đóng; `Ctrl+C` chỉ chép; `Ctrl+S` chỉ lưu. Ảnh gốc không bao giờ bị ghi đè.
 
-Khung nhỏ ở góc và cửa sổ vẽ có giao diện sáng và tối, đi theo Windows. Muốn khác thì chuột phải vào biểu tượng ở khay hệ thống, mục `Giao diện`.
+## Cài đặt
+
+Chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt…`. Đổi gì có hiệu lực ngay.
+
+| | |
+|---|---|
+| Giao diện | theo Windows, luôn sáng, hoặc luôn tối |
+| Tự lưu ảnh | tắt thì ảnh chỉ vào clipboard; trong cửa sổ vẽ vẫn lưu được bằng `Ctrl+S` |
+| Nơi lưu | mặc định là thư mục Screenshots của Windows |
+| Tên file | ví dụ `Quầy 1 {ngày}-{tháng} {giờ}h{phút}`; bấm các nút bên dưới ô để chèn ngày giờ, gõ không dấu cũng nhận |
+| Ảnh thu nhỏ | ở lại 4 giây, 10 giây, hoặc không hiện |
+| Chạy cùng Windows | |
+| App chụp mặc định | xem mục Cài |
+
+Trùng tên thì thêm ` (1)`, không bao giờ ghi đè. Nơi lưu không nhận được ảnh (rút ổ, ổ mạng không trả lời, Defender chặn) thì ảnh nằm tạm trong Screenshots và Snip báo cho biết.
 
 ## Cài
 
 Cần Windows 11 (chưa thử trên bản khác) và [Go](https://go.dev/dl/) 1.26 trở lên để build. Phần đọc chữ cần WebView2, Windows 11 có sẵn.
 
-1. Build theo mục [Build](#build) rồi mở `bin\snip.exe`. Từ lần đó app tự chạy cùng Windows (tắt được trong menu ở khay hệ thống).
-2. Dùng thử thấy ổn rồi thì chuột phải vào biểu tượng ở khay hệ thống, chọn `App chụp mặc định…`, rồi chọn Snip cho `MS-SCREENCLIP`. Bước này để phím vẫn mở Snip cả khi cửa sổ quyền admin đang ở trước, hoặc khi Snip bị tắt. Windows không cho app tự làm bước này.
+1. Build theo mục [Build](#build) rồi mở `bin\snip.exe`. Từ lần đó app tự chạy cùng Windows.
+2. Dùng thử thấy ổn rồi thì chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt…`, bấm `Đổi…` ở dòng `App chụp mặc định`, rồi chọn Snip cho `MS-SCREENCLIP`. Bước này để phím vẫn mở Snip cả khi cửa sổ quyền admin đang ở trước, hoặc khi Snip bị tắt. Windows không cho app tự làm bước này.
 
 Sau bước 2, `Win+Shift+R` (quay video) đi qua Snip rồi được chuyển lại cho Snipping Tool. Phần chuyển này mới thử với app giả, chưa thử với Snipping Tool thật.
 
 **Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên build lại vào đúng chỗ cũ thì không phải làm lại.
 
-**Gỡ:** bỏ dấu `Chạy cùng Windows`, chọn `Thoát`, rồi trong Settings chọn lại Snipping Tool cho `MS-SCREENCLIP`.
+**Gỡ:** tắt `Chạy cùng Windows` trong `Cài đặt…`, chọn `Thoát`, rồi trong Settings chọn lại Snipping Tool cho `MS-SCREENCLIP`.
 
 Dời thư mục đi chỗ khác thì mở lại `snip.exe` một lần để nó sửa đường dẫn. Build bản mới xong cũng chỉ cần mở nó: bản đang chạy tự thoát nhường chỗ, trừ khi còn nét vẽ chưa lưu.
 

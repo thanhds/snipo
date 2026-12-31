@@ -53,9 +53,13 @@ func (p *preview) px(dip float64) int { return int(dip*p.mon.scale + 0.5) }
 
 func (p *preview) show(pic picture, mon monitor) {
 	p.hide()
+	stay := linger()
+	if stay == 0 {
+		return
+	}
 	p.pic, p.mon = pic, mon
 	size := fit(pic.img.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
-	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), previewFor) // ảnh bé xíu vẫn phải đủ to để bấm trúng
+	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), stay) // ảnh bé xíu vẫn phải đủ to để bấm trúng
 }
 
 // tell hiện một lời thay cho ảnh; stay bằng 0 thì để đó tới khi có thứ khác thay chỗ.
@@ -129,21 +133,21 @@ func (p *preview) paint() {
 			}
 		}
 	}
-	rim(b, 8*p.mon.scale, s.edge)
+	frame(b, all, 8*p.mon.scale, 1, s.edge) // khung nằm trên trang cùng màu vẫn phải thấy mép
 	invalidate(p.hwnd, all)
 }
 
-// rim vẽ viền mảnh dọc theo mép khung đã bo góc, để khung nằm trên trang cùng màu vẫn thấy mép.
-func rim(m *draw.Image, radius float64, tint uint32) {
+// frame vẽ viền rộng w nằm sát trong mép của ô r bo góc bán kính radius.
+func frame(m *draw.Image, r image.Rectangle, radius, w float64, tint uint32) {
 	var path []draw.Pt
-	w, h := float64(m.W), float64(m.H)
-	for i, mid := range [...]draw.Pt{{X: w - radius, Y: h - radius}, {X: radius, Y: h - radius}, {X: radius, Y: radius}, {X: w - radius, Y: radius}} {
+	x0, y0, x1, y1 := float64(r.Min.X)+radius, float64(r.Min.Y)+radius, float64(r.Max.X)-radius, float64(r.Max.Y)-radius
+	for i, mid := range [...]draw.Pt{{X: x1, Y: y1}, {X: x0, Y: y1}, {X: x0, Y: y0}, {X: x1, Y: y0}} {
 		for k := range 9 {
 			sin, cos := math.Sincos((float64(i) + float64(k)/8) * math.Pi / 2)
-			path = append(path, draw.Pt{X: mid.X + cos*(radius-0.5), Y: mid.Y + sin*(radius-0.5)})
+			path = append(path, draw.Pt{X: mid.X + cos*(radius-w/2), Y: mid.Y + sin*(radius-w/2)})
 		}
 	}
-	m.Stroke(append(path, path[0]), 1, tint, 1, m.Bounds())
+	m.Stroke(append(path, path[0]), w, tint, 1, m.Bounds())
 }
 
 func (p *preview) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {

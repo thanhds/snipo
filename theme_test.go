@@ -3,8 +3,11 @@ package main
 import (
 	"image"
 	"math"
+	"strings"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"snip/draw"
 )
@@ -27,6 +30,15 @@ func contrast(a, b uint32) float64 {
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
+// mix là màu c phủ lên nền với độ đục k.
+func mix(paper, c uint32, k float64) (out uint32) {
+	for s := 0; s < 24; s += 8 {
+		p, q := float64(paper>>s&255), float64(c>>s&255)
+		out |= uint32(p+(q-p)*k+0.5) << s
+	}
+	return
+}
+
 func TestThemesAreReadable(t *testing.T) {
 	for name, s := range map[string]*theme{"sáng": &lightTheme, "tối": &darkTheme} {
 		for _, c := range []struct {
@@ -37,6 +49,8 @@ func TestThemesAreReadable(t *testing.T) {
 			{"chữ đọc được", s.text, s.ground, 7}, {"lời của app", s.dim, s.ground, 4.5}, {"link", s.accent, s.ground, 4.5},
 			{"nút", s.icon, s.bar, 4.5}, {"nút đang chọn", s.accent, s.bar, 4.5}, {"dấu trên nút xong", s.bar, s.accent, 4.5},
 			{"vòng quanh màu đang chọn", s.ring, s.bar, 3},
+			{"tên mục cài đặt", s.text, s.bar, 7}, {"lời phụ trong cài đặt", s.dim, s.bar, 4.5}, {"nút trong cài đặt", s.icon, s.ground, 4.5},
+			{"lựa chọn đang bật", s.accent, mix(s.bar, s.accent, 0.12), 4.5}, {"lời báo lỗi", s.warn, s.bar, 4.5},
 		} {
 			if got := contrast(c.ink, c.on); got < c.atLeast {
 				t.Errorf("giao diện %s, %s: tương phản %.1f, cần từ %.1f", name, c.what, got, c.atLeast)
@@ -109,31 +123,24 @@ func TestThemeFollowsChoice(t *testing.T) {
 	if bar, ground := paint(); bar != opaque(darkTheme.bar) || ground != opaque(darkTheme.ground) {
 		t.Errorf("Windows đổi sang tối mà cửa sổ vẽ còn thanh %08x, nền %08x", bar, ground)
 	}
-	b.ui(func() { b.a.choose("light") }) // rồi chọn Sáng trong menu
+	setValue("Snip", "Theme", "light") // rồi chọn Sáng trong trang cài đặt: tiến trình đó ghi registry rồi nhắn sang
+	user("PostMessageW", b.a.hwnd, wmDress, 0, 0)
 	if bar, _ := paint(); bar != opaque(lightTheme.bar) {
 		t.Errorf("chọn Sáng mà cửa sổ vẽ còn thanh %08x", bar)
 	}
-	if value("Snip", "Theme") != "light" {
-		t.Error("lựa chọn không được nhớ")
-	}
 }
 
-// Mục Giao diện trong menu ở khay đánh dấu đúng lựa chọn đang dùng.
-func TestThemeMenu(t *testing.T) {
-	if !onDesktop(t) {
-		return
-	}
-	isolate(t)
-	a := newApp()
-	for c, want := range map[string]uintptr{"": byWindows, "light": alwaysLight, "dark": alwaysDark} {
-		a.choose(c)
-		m := newMenu()
-		for id := uintptr(byWindows); id <= alwaysDark; id++ {
-			state := user("GetMenuState", m, id, 0) // tìm cả trong menu con
-			if on := state&8 != 0; state == ^uintptr(0) || int32(state) == -1 || on != (id == want) {
-				t.Errorf("chọn %q: mục %d có trạng thái %x", c, id, state)
-			}
+func TestTrayMenu(t *testing.T) {
+	m := newMenu()
+	defer user("DestroyMenu", m)
+	for id, want := range map[uintptr]string{snap: "Chụp", words: "Đọc chữ", folder: "Mở thư mục ảnh", configure: "Cài đặt…", quit: "Thoát"} {
+		var b [64]uint16
+		user("GetMenuStringW", m, id, uintptr(unsafe.Pointer(&b)), uintptr(len(b)), 0)
+		if got := windows.UTF16ToString(b[:]); !strings.HasPrefix(got, want) {
+			t.Errorf("mục %d là %q, muốn %q", id, got, want)
 		}
-		user("DestroyMenu", m)
+	}
+	if n := user("GetMenuItemCount", m); n != 7 {
+		t.Errorf("menu có %d dòng, muốn 7", n)
 	}
 }

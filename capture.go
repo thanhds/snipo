@@ -65,15 +65,34 @@ func (c *canvas) blit(dc uintptr, r image.Rectangle) {
 // write viết s vào ô r bằng chữ cao px, tự xuống dòng, không vừa thì cắt bớt. measure thì không vẽ, chỉ trả cỡ cần có khi bề rộng
 // không quá r.
 func (c *canvas) write(r image.Rectangle, s string, px int, tint uint32, measure bool) image.Point {
+	flags := uintptr(0x10 | 0x800 | 0x2000 | 0x8000) // WORDBREAK | NOPREFIX | EDITCONTROL | END_ELLIPSIS
+	if measure {
+		flags |= measureLine
+	}
+	return c.text(r, s, px, tint, flags)
+}
+
+// Cờ của DrawText dùng cho canvas.line.
+const (
+	lineCenter  = 1      // canh giữa theo chiều ngang
+	measureLine = 0x400  // không vẽ, chỉ trả cỡ
+	linePath    = 0x4000 // đường dẫn dài quá thì bỏ khúc giữa, giữ tên thư mục cuối
+)
+
+// line viết s trên một dòng, giữa chiều cao của ô r; không vừa thì cắt bớt.
+func (c *canvas) line(r image.Rectangle, s string, px int, tint uint32, how uintptr) image.Point {
+	if how&measureLine == 0 {
+		how |= 4 // VCENTER; lúc đo thì cờ này làm sai chiều cao
+	}
+	return c.text(r, s, px, tint, how|0x20|0x800|0x8000 /*SINGLELINE | NOPREFIX | END_ELLIPSIS*/)
+}
+
+func (c *canvas) text(r image.Rectangle, s string, px int, tint uint32, flags uintptr) image.Point {
 	font := gdi("CreateFontW", uintptr(-px), 0, 0, 0, 400, 0, 0, 0, 1 /*DEFAULT_CHARSET*/, 0, 0, 5 /*CLEARTYPE*/, 0, uintptr(unsafe.Pointer(utf16("Segoe UI"))))
 	defer gdi("DeleteObject", font)
 	defer gdi("SelectObject", c.dc, gdi("SelectObject", c.dc, font))
 	gdi("SetBkMode", c.dc, 1 /*TRANSPARENT*/)
-	gdi("SetTextColor", c.dc, uintptr(tint&0xFF<<16|tint&0xFF00|tint>>16))
-	flags := uintptr(0x10 | 0x800 | 0x2000 | 0x8000) // WORDBREAK | NOPREFIX | EDITCONTROL | END_ELLIPSIS
-	if measure {
-		flags |= 0x400 // CALCRECT
-	}
+	gdi("SetTextColor", c.dc, uintptr(colorRef(tint)))
 	box := toRect(r)
 	user("DrawTextW", c.dc, uintptr(unsafe.Pointer(utf16(s))), ^uintptr(0), uintptr(unsafe.Pointer(box)), flags)
 	gdi("GdiFlush")

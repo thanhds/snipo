@@ -80,6 +80,29 @@ func savePNG(dir, name string, b []byte) (string, error) {
 	}
 }
 
+var (
+	putFile  = savePNG         // test thay bằng thư mục giả treo
+	patience = 5 * time.Second // thư mục mạng im lâu hơn chừng này thì coi như không lưu được
+	errSlow  = errors.New("Thư mục không trả lời.")
+)
+
+// put lưu ảnh nhưng không chờ mãi. Quá giờ thì việc ghi vẫn chạy nốt ở nền: cùng lắm là có thêm một bản ở thư mục chậm đó.
+func put(dir, name string, png []byte) error {
+	return within(func() error { _, err := putFile(dir, name, png); return err })
+}
+
+// within chạy f nhưng chỉ chờ tới hạn.
+func within(f func() error) error {
+	done := make(chan error, 1)
+	go func() { done <- f() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(patience):
+		return errSlow
+	}
+}
+
 // folderGuard: Controlled folder access của Windows Defender đang bật ở mức chặn. Khi đó app nào Defender chưa tin đều không
 // ghi được vào Pictures, và lỗi nhận về chỉ là "Access is denied".
 var folderGuard = func() bool {

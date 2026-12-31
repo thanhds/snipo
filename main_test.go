@@ -27,7 +27,19 @@ func role(t *testing.T, name string) *exec.Cmd {
 
 // isolate dời mọi thứ main ghi ra ngoài (registry, nhật ký, mutex) sang chỗ riêng của test, và dùng màn hình giả.
 func isolate(t *testing.T) (logs string) {
-	hive, mutex = `Software\SnipTest-`+t.Name(), `Local\SnipTest-`+t.Name()
+	ownHive(t)
+	mutex = `Local\SnipTest-` + t.Name()
+	refreshShell = func() {}
+	setClipboard = func(_, _ []byte) error { return nil }
+	grab = func(r image.Rectangle) (*canvas, error) { return newCanvas(r.Dx(), r.Dy()) }
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "snip", "snip.log")
+}
+
+// ownHive dời registry sang chỗ riêng của test này. Tiến trình phụ của cùng test dùng chung chỗ đó và không xoá.
+func ownHive(t *testing.T) {
+	old := hive
+	t.Cleanup(func() { hive = old })
+	hive = `Software\SnipTest-` + t.Name()
 	wipe := func() {
 		windows.NewLazySystemDLL("advapi32.dll").NewProc("RegDeleteTreeW").Call(uintptr(registry.CURRENT_USER), uintptr(unsafe.Pointer(utf16(hive))))
 	}
@@ -35,10 +47,6 @@ func isolate(t *testing.T) (logs string) {
 		wipe()
 		t.Cleanup(wipe)
 	}
-	refreshShell = func() {}
-	setClipboard = func(_, _ []byte) error { return nil }
-	grab = func(r image.Rectangle) (*canvas, error) { return newCanvas(r.Dx(), r.Dy()) }
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "snip", "snip.log")
 }
 
 // startMain chạy main thật với các tham số cho sẵn, trả hàm để thoát app như khi chọn Thoát.

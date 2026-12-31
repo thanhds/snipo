@@ -49,7 +49,7 @@ func (a *app) read(img *draw.Image, pick image.Rectangle, mon monitor) {
 		a.run(func() {
 			show := func(n notice) {
 				if turn == a.turn {
-					a.preview.tell(n, mon, previewFor)
+					a.preview.tell(n, mon, max(linger(), previewFor)) // tắt ảnh thu nhỏ thì chữ đọc được vẫn phải hiện
 				}
 			}
 			switch {

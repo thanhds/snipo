@@ -1,10 +1,14 @@
 package main
 
 import (
+	"errors"
 	"image"
+	"io/fs"
 	"log"
 	"runtime"
 	"runtime/debug"
+	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -18,6 +22,7 @@ const (
 	wmTrigger = wmApp + 2 // tiến trình khác nhờ chụp; wParam là số mili giây đã trôi qua kể từ lúc bấm
 	wmTray    = wmApp + 3 // chuột trên biểu tượng ở khay hệ thống
 	wmLeave   = wmApp + 4 // bản build khác xin thay chỗ; trả leaving hoặc busy
+	wmDress   = wmApp + 5 // trang cài đặt vừa đổi giao diện. Không mượn WM_SETTINGCHANGE được: Windows cấm PostMessage thông điệp đó
 )
 
 // Câu trả lời cho wmLeave. Bản nào không hiểu thông điệp này thì Windows trả 0.
@@ -55,6 +60,7 @@ type picture struct {
 	text string // có thì đây là chữ, không phải ảnh
 
 	copy, save bool                     // vào clipboard, ra file
+	sole       bool                     // chưa có bản nào khác: chép hỏng thì phải lưu thành file
 	done       func(copied, saved bool) // gọi trên luồng giao diện khi xong; có thể nil
 }
 
@@ -127,7 +133,7 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		a.quit()
 		return leaving, true
-	case wmSetting:
+	case wmSetting, wmDress:
 		a.dress()
 	case a.taskbar:
 		a.showTray()
@@ -140,20 +146,24 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 // captured nhận ảnh vừa chọn; r là chỗ của nó trên màn hình.
 func (a *app) captured(img *draw.Image, r image.Rectangle) {
 	a.turn++
-	p := picture{img, "Screenshot " + time.Now().Format("2006-01-02 150405"), "", true, true, nil} // cùng kiểu tên với Snipping Tool
+	save := autosave()
+	p := picture{img: img, name: fileName(pattern(), time.Now()), copy: true, save: save, sole: !save}
 	a.out <- p
 	a.preview.show(p, monitorAt(r.Min.Add(r.Max).Div(2)))
 }
 
-// deliver đưa từng ảnh vào clipboard rồi lưu thành file, đúng thứ tự đã chụp. Hỏng bên nào thì báo bên đó, bên kia vẫn làm.
+// deliver đưa từng ảnh vào clipboard, đúng thứ tự đã chụp, rồi lưu thành file. Mỗi ảnh lưu trong một goroutine riêng: thư mục mạng
+// treo không được làm ảnh sau chậm vào clipboard. Hỏng bên nào thì báo bên đó, bên kia vẫn làm.
 func (a *app) deliver() {
 	defer close(a.idle)
+	var saving sync.WaitGroup
+	defer saving.Wait()
 	for p := range a.out {
 		var png []byte
 		if p.img != nil {
 			png = encodePNG(p.img)
 		}
-		copied, saved := false, false
+		copied := false
 		if p.copy {
 			var err error
 			if p.text != "" {
@@ -162,30 +172,52 @@ func (a *app) deliver() {
 				err = setClipboard(png, dib(p.img))
 			}
 			if copied = err == nil; !copied {
-				a.run(func() { a.notify("Chưa chép được", err.Error(), "") })
-			}
-		}
-		if p.save {
-			dir, err := saveDir()
-			if err == nil {
-				_, err = savePNG(dir, p.name, png)
-			}
-			if saved = err == nil; !saved {
-				title, text, link := saveTrouble(err)
-				if copied {
-					text += " Ảnh vẫn nằm trong clipboard."
+				text := err.Error()
+				if p.sole {
+					p.save = true
+					text += ". Ảnh được lưu thành file thay thế."
 				}
-				a.run(func() { a.notify(title, text, link) })
+				a.run(func() { a.notify("Chưa chép được", text, "") })
 			}
 		}
-		if done := p.done; done != nil {
-			a.run(func() { done(copied, saved) })
-		}
-		if len(a.out) == 0 {
-			p.img, png = nil, nil
-			debug.FreeOSMemory() // ảnh lớn chiếm vài chục MB, trả lại ngay
-		}
+		saving.Go(func() {
+			saved := p.save && a.store(p.name, png, copied)
+			if p.done != nil {
+				a.run(func() { p.done(copied, saved) })
+			}
+			if len(a.out) == 0 {
+				p.img, png = nil, nil
+				debug.FreeOSMemory() // ảnh lớn chiếm vài chục MB, trả lại ngay
+			}
+		})
 	}
+}
+
+// store lưu ảnh vào thư mục đã chọn. Thư mục đó không nhận được (rút ổ, mạng treo, Defender chặn) thì lưu tạm vào Screenshots và
+// báo rõ, để không bao giờ mất ảnh.
+func (a *app) store(name string, png []byte, copied bool) (saved bool) {
+	dir, err := shelf()
+	if err == nil {
+		err = put(dir, name, png)
+	}
+	if err == nil {
+		return true
+	}
+	title, text, link := saveTrouble(err)
+	if home, e := saveDir(); e == nil && !strings.EqualFold(home, dir) && put(home, name, png) == nil {
+		saved = true
+		if link == "" { // thông báo của Windows chỉ chứa 255 ký tự: nêu lý do, bỏ đường dẫn nằm trong lỗi
+			if e := (*fs.PathError)(nil); errors.As(err, &e) {
+				err = e.Err
+			}
+			title, text = "Ảnh nằm tạm trong Screenshots", "Không lưu được vào "+dir+": "+err.Error()
+		}
+		text += " Ảnh đang ở " + home + "."
+	} else if copied {
+		text += " Ảnh vẫn nằm trong clipboard."
+	}
+	a.run(func() { a.notify(title, text, link) })
+	return saved
 }
 
 // quit thoát app; loop trả về rồi finish lưu nốt những ảnh đang dở.
