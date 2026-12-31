@@ -23,7 +23,7 @@ Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ 
 
 Trong cửa sổ vẽ: `1` bút, `2` mũi tên, `3` khung, `4` bút dạ, `5` che mờ, `6` cắt. `Ctrl+Z`, `Ctrl+Y`. `Enter` là chép, lưu thành file mới rồi đóng; `Ctrl+C` chỉ chép; `Ctrl+S` chỉ lưu. Ảnh gốc không bao giờ bị ghi đè.
 
-## Cài đặt
+## Tuỳ chỉnh
 
 Chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt…`. Đổi gì có hiệu lực ngay.
 
@@ -34,8 +34,8 @@ Chuột phải vào biểu tượng ở khay hệ thống, chọn `Cài đặt�
 | Nơi lưu | mặc định là thư mục Screenshots của Windows |
 | Tên file | ví dụ `Quầy 1 {ngày}-{tháng} {giờ}h{phút}`; bấm các nút bên dưới ô để chèn ngày giờ, gõ không dấu cũng nhận |
 | Ảnh thu nhỏ | ở lại 4 giây, 10 giây, hoặc không hiện |
-| Chạy cùng Windows | |
-| App chụp mặc định | xem mục Cài |
+| Chạy cùng Windows | bật sẵn từ lần mở đầu tiên |
+| App chụp mặc định | xem bước 2 của mục [Cài](#cài) |
 
 Trùng tên thì thêm ` (1)`, không bao giờ ghi đè. Nơi lưu không nhận được ảnh (rút ổ, ổ mạng không trả lời, Defender chặn) thì ảnh nằm tạm trong Screenshots và Snip báo cho biết.
 
