@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -22,7 +23,7 @@ const (
 	wmTrigger = wmApp + 2 // tiến trình khác nhờ chụp; wParam là số mili giây đã trôi qua kể từ lúc bấm
 	wmTray    = wmApp + 3 // chuột trên biểu tượng ở khay hệ thống
 	wmLeave   = wmApp + 4 // bản build khác xin thay chỗ; trả leaving hoặc busy
-	wmDress   = wmApp + 5 // trang cài đặt vừa đổi giao diện. Không mượn WM_SETTINGCHANGE được: Windows cấm PostMessage thông điệp đó
+	wmChanged = wmApp + 5 // trang cài đặt vừa đổi giao diện hay phím tắt. Không mượn WM_SETTINGCHANGE được: Windows cấm PostMessage thông điệp đó
 )
 
 // Câu trả lời cho wmLeave. Bản nào không hiểu thông điệp này thì Windows trả 0.
@@ -30,8 +31,9 @@ const leaving, busy = 1, 2
 
 // app giữ mọi cửa sổ. Tất cả sống trên một luồng giao diện; việc nặng chạy ở goroutine rồi gọi run để quay về luồng đó.
 type app struct {
-	hwnd    uintptr // cửa sổ ẩn nhận phím tắt, chuột ở khay hệ thống và lời nhờ từ tiến trình khác
-	taskbar uint32  // thông điệp explorer gửi khi vừa khởi động lại: phải đặt biểu tượng vào khay lần nữa
+	hwnd    uintptr                    // cửa sổ ẩn nhận phím tắt, chuột ở khay hệ thống và lời nhờ từ tiến trình khác
+	taskbar uint32                     // thông điệp explorer gửi khi vừa khởi động lại: phải đặt biểu tượng vào khay lần nữa
+	keys    atomic.Pointer[[]shortcut] // luồng bắt phím đọc ở mỗi lần bấm, nên không hỏi registry
 	calls   chan func()
 	overlay *overlay
 	preview *preview
@@ -83,6 +85,7 @@ func newApp() *app {
 	a.hwnd = newWindow(classMain, "Snip "+stamp(), exTool, wsPopup, image.Rectangle{}, a.handle)
 	a.overlay, a.preview = newOverlay(a), newPreview(a)
 	a.dress()
+	a.bind()
 	r := newReader()
 	a.warm, a.text = r.Warm, r.Read
 	go a.deliver()
@@ -141,7 +144,11 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmTrigger:
 		a.overlay.begin("link", mode(lp), time.Now().Add(-time.Duration(wp)*time.Millisecond))
 	case wmHotkey:
-		a.overlay.key(wp)
+		if i := int(wp) - hotBase; i < 0 {
+			a.overlay.key(wp)
+		} else if keys := *a.keys.Load(); i < len(keys) {
+			a.overlay.begin("phím nóng", keys[i].mode, time.Now())
+		}
 	case wmTray:
 		switch lp {
 		case wmLUp:
@@ -166,8 +173,11 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 		a.quit()
 		return leaving, true
-	case wmSetting, wmDress:
+	case wmSetting:
 		a.dress()
+	case wmChanged:
+		a.dress()
+		a.bind()
 	case a.taskbar:
 		a.showTray()
 	default:

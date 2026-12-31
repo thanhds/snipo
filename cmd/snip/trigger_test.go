@@ -1,7 +1,7 @@
 package main
 
 import (
-	"maps"
+	"image"
 	"strings"
 	"testing"
 	"unsafe"
@@ -10,11 +10,21 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// hold giả như đang giữ các phím bổ trợ: W Win, V Win bên phải, S Shift, C Ctrl, A Alt.
+func hold(keys string) {
+	down = func(vk int) bool {
+		return strings.Contains(keys, map[int]string{vkLWin: "W", vkRWin: "V", vkShift: "S", vkControl: "C", vkAlt: "A"}[vk])
+	}
+}
+
 func TestKeyFilter(t *testing.T) {
-	const s, other = 'S', 'D'
+	const s, other, prt = 'S', 'D', 0x2C
+	keys := []shortcut{{chord{modWin | modShift, s}, shoot}, {chord{0, prt}, shoot}, {chord{modShift, prt}, read}, {chord{modCtrl | modAlt, prt}, film}}
+	real := down
+	defer func() { down = real }()
 	type ev struct {
 		msg, vk, ms   uint32
-		held          string // W Win, S Shift, C Ctrl, A Alt
+		held          string
 		swallow, fire bool
 	}
 	for name, evs := range map[string][]ev{
@@ -44,40 +54,199 @@ func TestKeyFilter(t *testing.T) {
 		"phím khác trong lúc đang giữ vẫn đi qua": {
 			{wmKeyDown, s, 1000, "WS", true, true}, {wmKeyDown, other, 1050, "WS", false, false}, {wmKeyUp, other, 1080, "WS", false, false}, {wmKeyUp, s, 1100, "WS", true, false},
 		},
+		"phím Win bên phải cũng dùng được": {
+			{wmKeyDown, s, 1, "VS", true, true}, {wmKeyUp, s, 60, "VS", true, false},
+		},
+		"phím đứng một mình thì không được dính phím bổ trợ nào": {
+			{wmKeyDown, prt, 1, "", true, true}, {wmKeyUp, prt, 60, "", true, false}, {wmSysKeyDown, prt, 100, "A", false, false}, {wmSysKeyUp, prt, 160, "A", false, false},
+		},
+		// Ba việc cùng dùng một phím chính. Nhả Shift trước trong lúc còn giữ PrtSc thì lần lặp phím kế tiếp giống hệt một lần bấm PrtSc.
+		"chung phím chính, nhả phím bổ trợ trước": {
+			{wmKeyDown, prt, 1000, "S", true, true}, {wmKeyDown, prt, 1500, "", true, false}, {wmKeyUp, prt, 1600, "", true, false}, {wmKeyDown, prt, 1700, "", true, true},
+		},
+		"hai phím cùng lúc": {
+			{wmKeyDown, s, 1000, "WS", true, true}, {wmKeyDown, prt, 1050, "S", true, true}, {wmKeyUp, s, 1100, "S", true, false}, {wmKeyUp, prt, 1150, "", true, false},
+		},
 	} {
-		f := keyFilter{vk: s}
+		f := keyFilter{}
 		for i, e := range evs {
-			held := func(vk int) bool {
-				return strings.Contains(e.held, map[int]string{vkLWin: "W", vkRWin: "?", vkShift: "S", vkControl: "C", vkAlt: "A"}[vk])
-			}
-			if swallow, fire := f.step(e.msg, e.vk, e.ms, held); swallow != e.swallow || fire != e.fire {
+			hold(e.held)
+			swallow, fire := f.step(e.msg, e.vk, e.ms, func() bool { _, ok := wanted(keys, e.vk); return ok })
+			if swallow != e.swallow || fire != e.fire {
 				t.Errorf("%s, bước %d: nuốt=%v chụp=%v, muốn %v %v", name, i+1, swallow, fire, e.swallow, e.fire)
 			}
 		}
 	}
-	right := func(vk int) bool { return vk == vkRWin || vk == vkShift }
-	f := keyFilter{vk: s}
-	if _, fire := f.step(wmKeyDown, s, 1, right); !fire {
-		t.Error("phím Win bên phải cũng phải dùng được")
-	}
-	f = keyFilter{vk: 'T'}
-	if swallow, fire := f.step(wmKeyDown, s, 1, right); swallow || fire {
-		t.Error("bộ lọc của T không được đụng vào S")
-	}
-	if _, fire := f.step(wmKeyDown, 'T', 1, right); !fire {
-		t.Error("Win+Shift+T")
+	for held, want := range map[string]mode{"": shoot, "S": read, "CA": film} {
+		hold(held)
+		if m, ok := wanted(keys, prt); !ok || m != want {
+			t.Errorf("PrtSc kèm %q ra việc %v, muốn %v", held, m, want)
+		}
 	}
 }
 
-// X phải là đọc chữ vì tay trái với tới; D thì không được đụng vào, PowerToys Mouse Jump dùng nó.
+func TestChord(t *testing.T) {
+	seen := map[string]bool{}
+	for vk, name := range keyNames {
+		if seen[name] || strings.ContainsAny(name, "+ ") {
+			t.Errorf("tên phím %q bị trùng hay có ký tự không tách ra được", name)
+		}
+		seen[name] = true
+		for mods := range uint32(16) {
+			c := chord{mods, vk}
+			if got, ok := parseChord(c.String()); !ok || got != c {
+				t.Errorf("%v đọc lại thành %v", c, got)
+			}
+		}
+	}
+	if got := (chord{modAlt | modCtrl | modShift | modWin, 'S'}).String(); got != "Win+Ctrl+Alt+Shift+S" {
+		t.Errorf("thứ tự phím: %s", got)
+	}
+	if got := (chord{}).String(); got != "" {
+		t.Errorf("không có phím mà lại ra %q", got)
+	}
+	for _, bad := range []string{"", "+", "Win+", "Win+Shift", "S+Win", "Hyper+S", "Win+Shift+SS", "Win Shift S"} {
+		if c, ok := parseChord(bad); ok {
+			t.Errorf("%q mà vẫn đọc ra %v", bad, c)
+		}
+	}
+	// Nhận phím gì cũng được miễn là không làm hỏng việc gõ chữ, chép, dán; và Windows cho bắt.
+	for _, ok := range []string{"Win+Shift+S", "PrtSc", "Shift+PrtSc", "F1", "Ctrl+F5", "Pause", "Alt+A", "Alt+Shift+2", "Ctrl+Shift+A", "Ctrl+Alt+X", "Win+Z", "Win+Shift+F23", "Ctrl+Alt+Num5"} {
+		if c, known := parseChord(ok); !known || c.refuse() != "" {
+			t.Errorf("%s phải dùng được: %q", ok, c.refuse())
+		}
+	}
+	for _, bad := range []string{"A", "Shift+A", "Ctrl+C", "5", "Shift+5", "Space", "Ctrl+Space", "Delete", "Shift+Insert", "Left", "-", "Num5", "Win+L", "Ctrl+Alt+Delete", "Alt+F4"} {
+		if c, known := parseChord(bad); !known || c.refuse() == "" {
+			t.Errorf("%s không được nhận", bad)
+		}
+	}
+}
+
+// Phím mặc định: X phải là đọc chữ vì tay trái với tới; D thì không được đụng vào, PowerToys Mouse Jump dùng nó. T là phím đọc chữ sẵn
+// có của Windows, nhận luôn chừng nào người dùng chưa đổi phím đọc chữ.
 func TestShortcuts(t *testing.T) {
-	got := map[uint32]mode{}
-	for _, s := range shortcuts {
-		got[s.vk] = s.mode
+	ownHive(t)
+	real := down
+	defer func() { down = real }()
+	std := map[string]string{"Win+Shift+S": "chụp", "Win+Shift+X": "đọc chữ", "Win+Shift+T": "đọc chữ", "Win+Shift+R": "quay", "Win+Shift+D": "", "PrtSc": ""}
+	for _, c := range []struct {
+		set  [3]string         // chụp, đọc chữ, quay
+		want map[string]string // phím bấm: việc
+	}{
+		{[3]string{}, std},
+		{[3]string{"rác", "Win+", "+"}, std},
+		{[3]string{"S", "Ctrl+C", "Win+L"}, std}, // sửa tay trong registry thành thứ trang cài đặt không nhận
+		{[3]string{"PrtSc"}, map[string]string{"PrtSc": "chụp", "Win+Shift+S": "", "Win+Shift+X": "đọc chữ", "Win+Shift+T": "đọc chữ"}},
+		{[3]string{"", "Ctrl+Alt+Z"}, map[string]string{"Win+Shift+S": "chụp", "Ctrl+Alt+Z": "đọc chữ", "Win+Shift+X": "", "Win+Shift+T": ""}},
+		{[3]string{"off", "off", "off"}, map[string]string{"Win+Shift+S": "", "Win+Shift+X": "", "Win+Shift+T": "", "Win+Shift+R": ""}},
+		{[3]string{"Win+Shift+T"}, map[string]string{"Win+Shift+T": "chụp", "Win+Shift+X": "đọc chữ"}}, // phím tự chọn thắng phím cho kèm
+	} {
+		for m, v := range c.set {
+			setValue("Snip", tasks[m].name, v)
+		}
+		for key, want := range c.want {
+			k, _ := parseChord(key)
+			down = func(vk int) bool {
+				return k.mods&map[int]uint32{vkLWin: modWin, vkShift: modShift, vkControl: modCtrl, vkAlt: modAlt}[vk] != 0
+			}
+			got := ""
+			if m, ok := wanted(shortcuts(), k.vk); ok {
+				got = tasks[m].does
+			}
+			if got != want {
+				t.Errorf("đặt %q, bấm %s: ra %q, muốn %q", c.set, key, got, want)
+			}
+		}
 	}
-	if want := (map[uint32]mode{'S': shoot, 'X': read, 'T': read, 'R': film}); !maps.Equal(got, want) {
-		t.Errorf("%v, muốn %v", got, want)
+	setValue("Snip", "KeyShoot", "PrtSc")
+	setValue("Snip", "KeyRead", "off")
+	setValue("Snip", "KeyFilm", "")
+	if got := tips(); got != "PrtSc chụp, Win+Shift+R quay" {
+		t.Errorf("thông báo nhắc phím: %q", got)
 	}
+}
+
+// Đổi phím trong trang cài đặt là có hiệu lực ngay: phím mới mở đúng việc, phím cũ trả lại cho Windows. Phím nào cũng đi được hai đường,
+// hook và phím nóng của Windows, để lúc hook bị gỡ mà chưa kịp cài lại thì vẫn lên.
+func TestNewKeys(t *testing.T) {
+	if !onDesktop(t) {
+		return
+	}
+	given := map[uintptr]chord{}
+	hotkey = func(_, id uintptr, c chord) bool { given[id] = c; return true }
+	b := newBench(t)
+	press := b.a.onKey()
+	opened := func(what string, m mode) {
+		t.Helper()
+		waitFor(t, what, func() (ok bool) { b.ui(func() { ok = b.a.overlay.back != nil && b.a.overlay.mode == m }); return })
+		b.ui(b.a.overlay.close)
+	}
+	tap := func(held string, vk uint32) bool {
+		hold(held)
+		swallow := press(wmKeyDown, vk, 1000)
+		if up := press(wmKeyUp, vk, 1050); up != swallow {
+			t.Errorf("nhấn nuốt %v mà nhả nuốt %v", swallow, up)
+		}
+		return swallow
+	}
+	registered := func(c chord) (id uintptr) {
+		b.ui(func() {
+			for i, k := range given {
+				if k == c && i > 0xFF {
+					id = i
+				}
+			}
+		})
+		return
+	}
+	const prt = 0x2C
+	if !tap("WS", 'X') || tap("", prt) {
+		t.Error("phím mặc định")
+	}
+	opened("phím mặc định", read)
+	if registered(chord{modWin | modShift, 'X'}) == 0 {
+		t.Error("chưa đăng ký phím nóng với Windows")
+	}
+	for _, vk := range []uint32{'S', 'T', 'R'} {
+		if registered(chord{modWin | modShift, vk}) != 0 {
+			t.Errorf("Win+Shift+%c là của explorer, giành mất thì lúc Snip tắt phím đó không mở gì nữa", vk)
+		}
+	}
+
+	setValue("Snip", "KeyShoot", "PrtSc")
+	user("SendMessageW", b.a.hwnd, wmChanged, 0, 0)
+	if tap("WS", 'S') {
+		t.Error("phím cũ phải trả lại cho Windows")
+	}
+	if !tap("", prt) {
+		t.Error("phím mới chưa ăn")
+	}
+	opened("phím mới", shoot)
+	user("PostMessageW", b.a.hwnd, wmHotkey, registered(chord{0, prt}), 0)
+	opened("phím nóng của Windows, khi hook không thấy phím", shoot)
+	setValue("Snip", "KeyRead", "off")
+	user("SendMessageW", b.a.hwnd, wmChanged, 0, 0)
+	if registered(chord{modWin | modShift, 'X'}) != 0 {
+		t.Error("phím nóng cũ còn nằm lại")
+	}
+
+	// Trang cài đặt đang chờ bấm phím mới: phím phải tới tay nó chứ không mở lớp phủ.
+	page := newWindow("Trang", "", 0, wsPopup, image.Rectangle{}, func(uintptr, uint32, uintptr, uintptr) (uintptr, bool) { return 0, false })
+	front = func() uintptr { return page }
+	if !tap("", prt) {
+		t.Error("trang cài đặt chỉ mở đó, chưa chờ phím, thì phím vẫn phải ăn")
+	}
+	opened("phím khi trang cài đặt đang mở", shoot)
+	hearing(page, true)
+	if tap("", prt) {
+		t.Error("đang chờ phím mới mà app chính vẫn giành")
+	}
+	hearing(page, false)
+	if !tap("", prt) {
+		t.Error("đổi phím xong thì phải nghe lại")
+	}
+	opened("phím sau khi đổi xong", shoot)
 }
 
 // Nhận phần chụp ảnh, đọc chữ và quay. Lời gọi từ app khác có chờ kết quả thì phải trả lại cho Snipping Tool.

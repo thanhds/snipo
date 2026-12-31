@@ -200,7 +200,7 @@ func (o *overlay) begin(src string, m mode, pressed time.Time) {
 	}
 	log.Printf("%s: lớp phủ %d ms", src, time.Since(pressed).Milliseconds())
 	for _, k := range [...]uintptr{vkEscape, vkReturn} { // nhận phím mà không cần focus
-		user("RegisterHotKey", o.a.hwnd, k, 0x4000 /*NOREPEAT*/, k)
+		hotkey(o.a.hwnd, k, chord{vk: uint32(k)})
 	}
 	switch m {
 	case read:
@@ -279,7 +279,7 @@ func (o *overlay) close() {
 	o.a.spare.rest()
 	o.a.spare = nil
 	for _, k := range [...]uintptr{vkEscape, vkReturn} {
-		user("UnregisterHotKey", o.a.hwnd, k)
+		hotkey(o.a.hwnd, k, chord{})
 	}
 	if o.before != 0 && user("GetForegroundWindow") == o.win {
 		user("SetForegroundWindow", o.before)

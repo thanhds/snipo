@@ -103,7 +103,7 @@ const (
 	swpNoSize, swpNoMove, swpNoZ, swpNoActivate, swpShow, swpHide = 0x1, 0x2, 0x4, 0x10, 0x40, 0x80
 	arrowCursor, textCursor, crossCursor, handCursor              = 32512, 32513, 32515, 32649
 	vkReturn, vkShift, vkControl, vkAlt, vkEscape, vkLWin, vkRWin = 0x0D, 0x10, 0x11, 0x12, 0x1B, 0x5B, 0x5C
-	vkTab, vkSpace, vkLeft, vkUp, vkRight, vkDown                 = 0x09, 0x20, 0x25, 0x26, 0x27, 0x28
+	vkBack, vkTab, vkSpace, vkLeft, vkUp, vkRight, vkDown         = 0x08, 0x09, 0x20, 0x25, 0x26, 0x27, 0x28
 	hwndTopmost                                                   = ^uintptr(0)
 )
 
@@ -221,4 +221,4 @@ func activate(hwnd uintptr) {
 // colorRef đổi 0xRRGGBB sang COLORREF của GDI, vốn xếp ngược lại.
 func colorRef(c uint32) uint32 { return c&0xFF<<16 | c&0xFF00 | c>>16 }
 
-func down(vk int) bool { return int16(user("GetAsyncKeyState", uintptr(vk))) < 0 }
+var down = func(vk int) bool { return int16(user("GetAsyncKeyState", uintptr(vk))) < 0 }

@@ -111,7 +111,7 @@ func TestSettingsTheme(t *testing.T) {
 	told := make(chan string, 9)
 	d.ui(func() { // app chính đang chạy phải được báo để đổi cửa sổ vẽ, menu
 		newWindow(classMain, "", exTool, wsPopup, image.Rectangle{}, func(_ uintptr, msg uint32, _, _ uintptr) (uintptr, bool) {
-			if msg == wmDress {
+			if msg == wmChanged {
 				told <- "báo đổi giao diện"
 			}
 			return 0, false
@@ -160,6 +160,166 @@ func TestSettingsSwitches(t *testing.T) {
 	d.click("startup")
 	if !autosave() || linger() != 10*time.Second || autostart() {
 		t.Error("bấm lần nữa phải đổi lại")
+	}
+}
+
+// tell đếm số lần app chính được báo là có thay đổi.
+func (d *desk) tell() func() int {
+	n := 0
+	d.ui(func() {
+		newWindow(classMain, "", exTool, wsPopup, image.Rectangle{}, func(_ uintptr, msg uint32, _, _ uintptr) (uintptr, bool) {
+			if msg == wmChanged {
+				n++
+			}
+			return 0, false
+		})
+	})
+	return func() (count int) { d.ui(func() { count = n }); return }
+}
+
+// box là chữ đang hiện trong ô phím tắt.
+func (d *desk) box(name string) (text string) {
+	d.ui(func() {
+		i := d.s.find(name)
+		for _, l := range d.s.labels {
+			if i >= 0 && l.box.In(d.s.controls[i].box) {
+				text = l.text
+			}
+		}
+	})
+	return
+}
+
+// tap bấm rồi nhả một phím trong lúc giữ các phím bổ trợ, như hook bàn phím báo tới.
+func (d *desk) tap(held string, vk uint32) (swallow bool) {
+	hold(held)
+	d.ui(func() { swallow = d.s.hear(wmKeyDown, vk, 1000) })
+	d.ui(func() {
+		if up := d.s.hear(wmKeyUp, vk, 1050); up != swallow {
+			d.Errorf("nhấn nuốt %v mà nhả nuốt %v", swallow, up)
+		}
+	})
+	d.ui(func() {})
+	return
+}
+
+func TestSettingsKeys(t *testing.T) {
+	if !onDesktop(t) {
+		return
+	}
+	taken := chord{modCtrl | modAlt, 'X'}
+	hotkey = func(_, _ uintptr, c chord) bool { return c != taken }
+	d := openDesk(t)
+	told := d.tell()
+	front = func() uintptr { return d.s.hwnd }
+	const waiting = "Bấm phím mới…"
+	trouble := func() (s string) { d.ui(func() { s = d.s.trouble }); return }
+	expect := func(what, name, saved, shown string) {
+		t.Helper()
+		d.ui(func() {}) // việc hook gửi lại còn đang xếp hàng
+		if v, b := value("Snip", name), d.box(name); v != saved || b != shown {
+			t.Errorf("%s: lưu %q, hiện %q; muốn %q, %q", what, v, b, saved, shown)
+		}
+		if listens := listening(); listens != (shown == waiting) {
+			t.Errorf("%s: app chính thấy trang này chờ phím = %v", what, listens)
+		}
+	}
+	expect("lúc đầu", "KeyShoot", "", "Win+Shift+S")
+	if slices.Contains(d.ids(), "KeyShoot:default") {
+		t.Error("đang ở mặc định thì không cần nút về mặc định")
+	}
+
+	d.click("KeyShoot")
+	expect("bấm vào ô", "KeyShoot", "", waiting)
+	hold("CA")
+	d.ui(func() { d.s.hear(wmKeyDown, 'Z', 1000) }) // còn giữ phím mà đã nhận thì app chính thấy phím lặp lại và chụp luôn
+	expect("chưa nhả phím", "KeyShoot", "", waiting)
+	hold("")
+	d.ui(func() { d.s.hear(wmKeyUp, 'Z', 1050) })
+	expect("bấm phím mới", "KeyShoot", "Ctrl+Alt+Z", "Ctrl+Alt+Z")
+	if told() != 1 || trouble() != "" {
+		t.Errorf("app chính được báo %d lần, lời báo %q", told(), trouble())
+	}
+
+	d.click("KeyRead") // phím không nhận được: nói vì sao rồi chờ phím khác luôn
+	d.tap("C", 'C')
+	if !strings.Contains(trouble(), "Win") {
+		t.Errorf("Ctrl+C: %q", trouble())
+	}
+	expect("Ctrl+C", "KeyRead", "", waiting)
+	d.tap("CA", 'Z')
+	if !strings.Contains(trouble(), "phím chụp") {
+		t.Errorf("trùng phím: %q", trouble())
+	}
+	expect("trùng phím", "KeyRead", "", waiting)
+	for _, vk := range []uint32{vkEscape, vkReturn, vkTab, 0x10, 0xA2, vkLWin, 0xE8, 0xAD} { // phím bổ trợ, phím giả của Snip, phím tắt tiếng
+		if d.tap("", vk) {
+			t.Errorf("phím %x phải đi tiếp như thường", vk)
+		}
+	}
+	d.tap("", 0x2C)
+	expect("phím nhận được", "KeyRead", "PrtSc", "PrtSc")
+	if trouble() != "" {
+		t.Errorf("nhận được rồi mà còn báo %q", trouble())
+	}
+
+	d.click("KeyRead") // app khác đang giữ phím này: vẫn nhận, chỉ nhắc
+	d.tap("CA", 'X')
+	expect("phím app khác đang giữ", "KeyRead", "Ctrl+Alt+X", "Ctrl+Alt+X")
+	d.ui(func() {
+		if d.s.trouble == "" || !d.s.calm {
+			t.Errorf("phải nhắc nhẹ, đang là %q", d.s.trouble)
+		}
+	})
+
+	n := told()
+	d.click("KeyFilm")
+	d.key(vkEscape)
+	expect("Esc", "KeyFilm", "", "Win+Shift+R")
+	d.click("KeyFilm")
+	user("SendMessageW", d.s.hwnd, 0x06 /*ACTIVATE*/, 0, 0)
+	expect("sang cửa sổ khác", "KeyFilm", "", "Win+Shift+R")
+	d.click("KeyFilm")
+	d.click("save")
+	expect("bấm chỗ khác", "KeyFilm", "", "Win+Shift+R")
+	if autosave() {
+		t.Error("bấm chỗ khác thì chỗ đó vẫn phải ăn")
+	}
+	d.click("KeyFilm")
+	user("PostMessageW", d.s.hwnd, wmLDown, 1, 5<<16|5)
+	user("PostMessageW", d.s.hwnd, wmLUp, 0, 5<<16|5)
+	expect("bấm vào chỗ trống", "KeyFilm", "", "Win+Shift+R")
+	d.click("KeyFilm")
+	d.ui(func() { user("SetFocus", d.s.edit) }) // bấm thẳng vào ô gõ thì cửa sổ cha không thấy chuột
+	expect("sang ô tên file", "KeyFilm", "", "Win+Shift+R")
+	if told() != n {
+		t.Error("không đổi phím thì đừng báo app chính")
+	}
+	d.click("KeyFilm")
+	d.click("KeyFilm:off")
+	expect("nút Tắt", "KeyFilm", "off", "Tắt")
+	d.click("KeyFilm:default")
+	expect("về mặc định", "KeyFilm", "", "Win+Shift+R")
+	if d.s.focus != "KeyFilm" {
+		t.Errorf("nút vừa bấm biến mất thì phải đứng lại ở ô phím, đang ở %q", d.s.focus)
+	}
+	d.click("KeyFilm")
+	d.key(vkBack)
+	expect("phím lùi cũng là tắt", "KeyFilm", "off", "Tắt")
+	d.click("KeyFilm")
+	d.tap("WS", 'R')
+	expect("bấm đúng phím mặc định thì không ghim", "KeyFilm", "", "Win+Shift+R")
+	if slices.Contains(d.ids(), "KeyFilm:default") {
+		t.Error("đã về mặc định mà còn nút Mặc định")
+	}
+
+	d.click("KeyFilm") // lấy phím mặc định của việc khác khi việc đó đã đổi đi, rồi việc kia đòi về mặc định
+	d.tap("WS", 'S')
+	expect("lấy phím bỏ trống", "KeyFilm", "Win+Shift+S", "Win+Shift+S")
+	d.click("KeyShoot:default")
+	expect("mặc định đang có việc khác dùng", "KeyShoot", "Ctrl+Alt+Z", "Ctrl+Alt+Z")
+	if !strings.Contains(trouble(), "phím quay") {
+		t.Errorf("phải nói vướng phím nào: %q", trouble())
 	}
 }
 
@@ -261,7 +421,7 @@ func TestSettingsKeyboard(t *testing.T) {
 			seen = append(seen, id)
 		}
 	}
-	want := []string{"theme:", "save", "folder", "folder:default", "name", "mark:năm", "mark:tháng", "mark:ngày", "mark:giờ", "mark:phút", "mark:giây", "thumb:", "startup", "standard"}
+	want := []string{"theme:", "KeyShoot", "KeyRead", "KeyFilm", "save", "folder", "folder:default", "name", "mark:năm", "mark:tháng", "mark:ngày", "mark:giờ", "mark:phút", "mark:giây", "thumb:", "startup", "standard"}
 	if !slices.Equal(seen, want) {
 		t.Errorf("Tab đi qua %v\nmuốn %v", seen, want)
 	}
@@ -274,6 +434,17 @@ func TestSettingsKeyboard(t *testing.T) {
 	if focus() != "theme:" || value("Snip", "Theme") != "" {
 		t.Error("mũi tên trái phải dừng ở lựa chọn đầu")
 	}
+	d.key(vkTab)
+	d.key(vkReturn)
+	if d.box("KeyShoot") != "Bấm phím mới…" {
+		t.Error("Enter phải bắt đầu chờ phím mới")
+	}
+	d.key(vkSpace)
+	d.key(vkTab)
+	if focus() != "KeyRead" || d.box("KeyShoot") != "Win+Shift+S" {
+		t.Errorf("Tab trong lúc chờ phải thôi chờ rồi đi tiếp, đang ở %q", focus())
+	}
+	d.key(vkTab)
 	d.key(vkTab)
 	d.key(vkSpace)
 	if autosave() {
@@ -310,13 +481,21 @@ func TestSettingsLayout(t *testing.T) {
 	}
 	d := openDesk(t)
 	setValue("Snip", "Folder", `D:\Một đường dẫn rất dài\và còn dài nữa\với nhiều thư mục con\để xem có tràn không`)
-	d.ui(func() { d.s.trouble, d.s.cure = strings.Repeat("Lỗi dài dòng. ", 12), "x" })
+	setValue("Snip", "KeyRead", "Win+Ctrl+Alt+Shift+PageDown")
+	setValue("Snip", "KeyFilm", "off")
+	d.click("KeyShoot")
+	d.ui(func() { d.s.trouble, d.s.cure, d.s.spot = strings.Repeat("Lỗi dài dòng. ", 12), "x", "Folder" })
 	for _, scale := range []float64{1, 1.25, 1.5, 2, 3} {
-		r := toRect(image.Rect(0, 0, 100, 100))
-		user("SendMessageW", d.s.hwnd, wmDPIChanged, uintptr(96*scale)|uintptr(96*scale)<<16, uintptr(unsafe.Pointer(r)))
 		d.ui(func() {
 			s := d.s
+			s.scale = scale
+			s.refresh()
 			s.compose()
+			for _, l := range s.labels {
+				if need := s.back.line(image.Rect(0, 0, 9999, 99), l.text, l.px, 0, measureLine).X; !l.wrap && l.how != linePath && need > l.box.Dx() {
+					t.Errorf("%v: chữ %q rộng %d, chỗ rộng %d", scale, l.text, need, l.box.Dx())
+				}
+			}
 			for i, c := range s.controls {
 				if !c.box.In(s.back.Bounds().Inset(s.px(8))) {
 					t.Errorf("%v: %s %v tràn khỏi cửa sổ %v", scale, c.id, c.box, s.back.Bounds())
@@ -339,6 +518,28 @@ func TestSettingsLayout(t *testing.T) {
 			if user("GetWindowLongPtrW", s.hwnd, ^uintptr(15) /*STYLE*/)&0x2000000 == 0 {
 				t.Error("thiếu CLIPCHILDREN thì mỗi lần vẽ lại sẽ đè lên ô gõ")
 			}
+		})
+	}
+}
+
+// Trang không cuộn được, nên màn hình thấp mà phóng to thì cả trang phải thu nhỏ lại, kẻo mấy dòng cuối rơi ra ngoài.
+func TestSettingsFits(t *testing.T) {
+	if !onDesktop(t) {
+		return
+	}
+	d := openDesk(t)
+	for _, dpi := range []uintptr{96, 168, 288} {
+		user("SendMessageW", d.s.hwnd, wmDPIChanged, dpi|dpi<<16, uintptr(unsafe.Pointer(toRect(image.Rect(0, 0, 100, 100)))))
+		d.ui(func() {
+			d.s.say("KeyRead", "Một lời báo hiện ra sau khi trang đã thu nhỏ cho vừa.", "", false)
+			room := monitorAt(image.Pt(0, 0)).work.Dy()
+			if tall := windowRect(d.s.hwnd).image().Dy(); tall > room {
+				t.Errorf("%d dpi: cửa sổ cao %d, màn hình chỉ có %d", dpi, tall, room)
+			}
+			if d.s.scale > float64(dpi)/96 || dpi == 96 && room > 700 && d.s.scale != 1 {
+				t.Errorf("%d dpi mà tỉ lệ là %v", dpi, d.s.scale)
+			}
+			d.s.say("", "", "", false)
 		})
 	}
 }
@@ -374,6 +575,13 @@ func TestSettingsProcess(t *testing.T) {
 		t.Fatalf("mở lần hai: %v\n%s", err, out)
 	}
 	h := find(classSettings)
+	front = func() uintptr { return h } // desktop ẩn không có cửa sổ nào ở trước
+	for _, vk := range []uintptr{vkTab, vkTab, vkReturn} {
+		user("PostMessageW", h, wmKeyDown, vk, 1)
+	}
+	waitFor(t, "app chính biết trang ở tiến trình khác đang chờ phím mới", listening)
+	user("PostMessageW", h, wmKeyDown, vkEscape, 1)
+	waitFor(t, "Esc thì thôi chờ chứ chưa đóng trang", func() bool { return !listening() && shown(classSettings) })
 	if other := user("FindWindowExW", 0, h, uintptr(unsafe.Pointer(utf16(classSettings))), 0); h == 0 || other != 0 {
 		t.Errorf("mở hai lần ra cửa sổ %x và %x", h, other)
 	}

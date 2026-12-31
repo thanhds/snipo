@@ -65,7 +65,9 @@ func (c *canvas) blit(dc uintptr, r image.Rectangle) {
 // write viết s vào ô r bằng chữ cao px, tự xuống dòng, không vừa thì cắt bớt. measure thì không vẽ, chỉ trả cỡ cần có khi bề rộng
 // không quá r.
 func (c *canvas) write(r image.Rectangle, s string, px int, tint uint32, measure bool) image.Point {
-	flags := uintptr(0x10 | 0x800 | 0x2000 | 0x8000) // WORDBREAK | NOPREFIX | EDITCONTROL | END_ELLIPSIS
+	// WORDBREAK | NOPREFIX | EDITCONTROL | END_ELLIPSIS | NOFULLWIDTHCHARBREAK: thiếu cờ cuối thì máy dùng bảng mã UTF-8 coi chữ có dấu như
+	// chữ Hán, và bẻ dòng ngay giữa một chữ tiếng Việt.
+	flags := uintptr(0x10 | 0x800 | 0x2000 | 0x8000 | 0x80000)
 	if measure {
 		flags |= measureLine
 	}

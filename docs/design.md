@@ -86,8 +86,9 @@ Các hằng số đều đã thử lệch đi: `alike` 0 còn 77%, 4 còn 75%; `
 
 ## Giành Win+Shift+S
 
-- **Đường chính:** hook bàn phím mức thấp trên luồng riêng. Chỉ so Win+Shift+S, không ghi lại phím nào. Cài lại mỗi phút vì Windows lặng lẽ gỡ hook nào từng trả lời chậm.
-- **Đường dự phòng:** đứng tên nhận link `ms-screenclip`. Hook không thấy phím (cửa sổ quyền admin đang ở trước, app bị tắt) thì `explorer` mở `snip.exe` với link đó; tiến trình mới báo cho app đang chạy rồi thoát, hoặc tự thành app chính. Windows bắt người dùng tự chọn app mặc định trong Settings, app không tự đổi được.
+- **Đường chính:** hook bàn phím mức thấp trên luồng riêng. Chỉ so với các tổ hợp đã đặt, không ghi lại phím nào. Cài lại mỗi phút vì Windows lặng lẽ gỡ hook nào từng trả lời chậm.
+- **Đường phụ cho phím không phải của Windows** (`Win+Shift+X`, phím tự chọn): đăng ký thêm bằng `RegisterHotKey`, để lúc hook vừa bị gỡ mà chưa cài lại thì phím vẫn lên. Hook nuốt phím trước nên bình thường đường này không chạy; nhật ký ghi `phím nóng` là nó vừa cứu một lần. App treo thì phím loại này không gọi được bản mới ra dọn, phải bấm `Win+Shift+S`.
+- **Đường dự phòng cho phím của Windows:** đứng tên nhận link `ms-screenclip`. Hook không thấy phím (cửa sổ quyền admin đang ở trước, app bị tắt) thì `explorer` mở `snip.exe` với link đó; tiến trình mới báo cho app đang chạy rồi thoát, hoặc tự thành app chính. Windows bắt người dùng tự chọn app mặc định trong Settings, app không tự đổi được.
 - Mở một bản build khác khi Snip đang chạy thì bản đang chạy nhường chỗ (`wmLeave`), phân biệt bằng giờ sửa của file exe. Thiếu cái này thì bản mới âm thầm nhờ bản cũ rồi thoát, người dùng tưởng đã lên bản mới: đã xảy ra thật.
 - App bị treo thì hook để phím đi tiếp cho `explorer`; Snip mới được mở ra sẽ kết thúc cái cũ rồi thay chỗ.
 - Link có `type=textExtractor` (Win+Shift+T) thì mở chế độ đọc chữ. Link có `type=recording` (Win+Shift+R) thì mở chế độ quay. Dạng gọi từ app khác, có chờ kết quả trả về, thì chuyển lại cho Snipping Tool.
@@ -104,7 +105,7 @@ Chèn chữ (`typing.go`): bấm vào ảnh là gõ, chữ hiện thẳng trên 
 
 ## Đọc chữ và mã QR
 
-`Win+Shift+X` mở cùng lớp phủ đó, viền vàng và con trỏ chữ I. Chọn X vì T xa tay trái, còn X nằm ngay dưới S và đang trống. D gần hơn nhưng PowerToys Mouse Jump dùng rồi. `Win+Shift+T` vẫn nhận, để Snipping Tool khỏi nhảy ra. Chọn xong thì chữ vào clipboard, không chép và không lưu ảnh. Ảnh đã chụp rồi thì bấm nửa phải của ảnh thu nhỏ. Nội dung đọc được hiện ở góc màn hình để thấy ngay có đọc nhầm không.
+`Win+Shift+X` mở cùng lớp phủ đó, viền vàng và con trỏ chữ I. Chọn X vì T xa tay trái, còn X nằm ngay dưới S và đang trống. D gần hơn nhưng PowerToys Mouse Jump dùng rồi. `Win+Shift+T` vẫn nhận chừng nào chưa đổi phím đọc chữ, để Snipping Tool khỏi nhảy ra. Chọn xong thì chữ vào clipboard, không chép và không lưu ảnh. Ảnh đã chụp rồi thì bấm nửa phải của ảnh thu nhỏ. Nội dung đọc được hiện ở góc màn hình để thấy ngay có đọc nhầm không.
 
 **Mã QR** đọc bằng gozxing ngay trong app, trước khi đọc chữ. Có mã thì lấy nội dung mã. Người ta hay kéo sát hoặc lẹm vào mã, nên `ocr.QR` nhìn rộng ra ngoài vùng chọn một chút và chỉ lấy mã có tâm nằm trong vùng; nó cũng tự thêm lề trắng và phóng to khi mã nhỏ. Đo trên các mã có trong 3.247 ảnh chụp thật: đọc được 45/46 ảnh (OpenCV 44); kéo sát mép 39/40 (trước khi sửa 35), thu còn một nửa 35/40 (trước 25). Chỉ link web mới bấm mở được, và không bao giờ tự mở.
 
@@ -144,14 +145,22 @@ Bẫy: thuộc tính "đưa mục lục lên đầu file" của Media Foundation
 
 ## Cài đặt
 
-Mở từ menu ở khay hệ thống. Lựa chọn nằm trong `HKCU\Software\Snip`; app đọc thẳng registry đúng lúc cần, không giữ bản sao, nên đổi gì có hiệu lực ngay.
+Mở từ menu ở khay hệ thống. Lựa chọn nằm trong `HKCU\Software\Snip`; app đọc thẳng registry đúng lúc cần, không giữ bản sao, nên đổi gì có hiệu lực ngay. Chỉ phím tắt là có bản sao trong bộ nhớ, vì hook xét nó ở mọi lần bấm phím trong máy; đổi phím thì trang cài đặt báo app chính nạp lại.
 
 Trang này là một tiến trình riêng, `snip.exe --settings`, vì hai lẽ:
 
 - App chính tắt bộ gõ của Windows cho cả tiến trình để khỏi khựng lúc đổi focus, và đã tắt thì không bật lại được. Ô mẫu tên file cần gõ tiếng Việt, nên phải nằm ở tiến trình khác. UniKey chạy bằng hook nên không phụ thuộc chuyện này; bộ gõ có sẵn của Windows thì có.
 - Trang cài đặt có hỏng cũng không làm mất phím chụp.
 
-Ô mẫu tên là `EDIT` thật của Windows, mọi thứ còn lại tự vẽ cho cùng kiểu với cửa sổ vẽ. Đổi giao diện thì trang này nhắn sang app chính bằng thông điệp riêng `wmDress`; mượn `WM_SETTINGCHANGE` không được vì Windows cấm `PostMessage` thông điệp đó.
+Ô mẫu tên là `EDIT` thật của Windows, mọi thứ còn lại tự vẽ cho cùng kiểu với cửa sổ vẽ. Trang không cuộn được, nên màn hình thấp quá thì thu nhỏ cả trang cho vừa. Đổi giao diện hay phím tắt thì trang này nhắn sang app chính bằng thông điệp riêng `wmChanged`; mượn `WM_SETTINGCHANGE` không được vì Windows cấm `PostMessage` thông điệp đó.
+
+**Phím tắt.** Mỗi việc một tổ hợp, lưu thành chữ như `Ctrl+Alt+Z`; giá trị hỏng thì coi như chưa đổi. Đổi hay tắt phím nào thì phím cũ trả lại cho Windows.
+
+- Lúc chờ phím mới, trang này tự cài một hook bàn phím riêng: tổ hợp mà Windows hay app khác đang giữ không bao giờ tới được cửa sổ. Hook gỡ ngay khi xong, bấm Esc, bấm chỗ khác hay sang cửa sổ khác.
+- Hook của app chính cũng thấy phím đó và sẽ mở lớp phủ. Nên trong lúc chờ, trang này để một dấu trên cửa sổ của mình, app chính thấy cửa sổ đang ở trước có dấu đó thì để phím đi qua. Nhắn "tạm dừng" rồi "nghe lại" thì gọn hơn, nhưng trang cài đặt chết giữa chừng là mất luôn phím chụp.
+- Nhả phím ra mới tính là xong. Nhận ngay lúc nhấn thì app chính thấy phím đó lặp lại và chụp luôn.
+- Chữ, số, dấu câu phải có `Win`, `Alt` hoặc `Ctrl+Shift` đi kèm, kẻo cả máy không gõ hay chép dán được. `Win+L`, `Ctrl+Alt+Delete` thì hook không chặn được; `Alt+F4` thì không nên chặn.
+- Phím nào `RegisterHotKey` nói đã có nơi giữ thì vẫn nhận, kèm một lời nhắc. Không nhắc không có nghĩa là trống: app bắt phím bằng hook, như PowerToys Mouse Jump, thì không hỏi được.
 
 **Tên file.** Xem trước và lúc chụp dùng chung hàm `fileName`. Mẫu có hiệu lực ngay cả khi còn gõ dở, nên mẫu nào cũng phải ra một cái tên ghi được: ký tự cấm đổi thành `-`, dài quá thì cắt, trống thì về mẫu mặc định, tên dành riêng như `NUL` thì thêm `_` trên bản Windows nào còn cấm.
 
@@ -172,5 +181,6 @@ Test chạy trên desktop ẩn, với màn hình, clipboard và registry giả, 
 - Bấm phím khi cửa sổ quyền admin, menu hay Start đang mở.
 - Gõ tiếng Việt bằng UniKey vào chữ trên ảnh.
 - Trong trang cài đặt: gõ tiếng Việt vào ô mẫu tên, thư mục bị Defender chặn, ổ mạng thật.
+- Đổi phím tắt bằng bàn phím thật (mới thử bằng phím giả `F24`): tổ hợp có `Alt`, tranh phím với UniKey hay PowerToys, phím tự chọn khi cửa sổ quyền admin đang ở trước.
 - Màn hình có tỉ lệ khác 100%. Bộ dò vùng nhiều khả năng phải chỉnh lại từ 150% trở đi.
 - Windows 10.

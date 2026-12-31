@@ -66,12 +66,12 @@ func (a *app) newMenu() uintptr {
 		}
 		user("AppendMenuW", m, flags, id, uintptr(unsafe.Pointer(utf16(text))))
 	}
-	add(snap, "Chụp\tWin+Shift+S")
-	add(words, "Đọc chữ, mã QR\tWin+Shift+X")
+	add(snap, "Chụp\t"+shoot.key().String())
+	add(words, "Đọc chữ, mã QR\t"+read.key().String())
 	if a.rec != nil {
-		add(filming, "Dừng quay\tWin+Shift+R")
+		add(filming, "Dừng quay\t"+film.key().String())
 	} else {
-		add(filming, "Quay màn hình\tWin+Shift+R")
+		add(filming, "Quay màn hình\t"+film.key().String())
 	}
 	if a.film.path != "" {
 		add(latest, "Xuất GIF bản quay vừa rồi")

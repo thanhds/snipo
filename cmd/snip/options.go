@@ -78,6 +78,53 @@ func shelf() (string, error) {
 	return saveDir()
 }
 
+// tasks là những việc có phím tắt riêng, xếp theo số của mode.
+var tasks = [...]struct {
+	name, does string // tên giá trị trong registry; lời cho người dùng
+	std        chord
+}{
+	shoot: {"KeyShoot", "chụp", chord{modWin | modShift, 'S'}},
+	read:  {"KeyRead", "đọc chữ", chord{modWin | modShift, 'X'}}, // X nằm ngay dưới S nên tay trái với tới
+	film:  {"KeyFilm", "quay", chord{modWin | modShift, 'R'}},
+}
+
+// key là phím tắt đang dùng cho việc m; rỗng là người dùng đã tắt.
+func (m mode) key() chord {
+	v := value("Snip", tasks[m].name)
+	if v == "off" {
+		return chord{}
+	}
+	if c, ok := parseChord(v); ok && c.refuse() == "" {
+		return c
+	}
+	return tasks[m].std
+}
+
+// shortcuts là mọi tổ hợp phải bắt; trùng nhau thì cái đứng trước thắng. Win+Shift+T là phím đọc chữ sẵn có của Windows: người dùng chưa
+// đổi phím đọc chữ thì nhận luôn, để Snipping Tool khỏi nhảy ra.
+func shortcuts() (list []shortcut) {
+	for m := range tasks {
+		if c := mode(m).key(); c.vk != 0 {
+			list = append(list, shortcut{c, mode(m)})
+		}
+	}
+	if read.key() == tasks[read].std {
+		list = append(list, shortcut{chord{modWin | modShift, 'T'}, read})
+	}
+	return
+}
+
+// tips nhắc phím nào làm gì, để đưa vào thông báo.
+func tips() string {
+	var list []string
+	for m, k := range tasks {
+		if c := mode(m).key(); c.vk != 0 {
+			list = append(list, c.String()+" "+k.does)
+		}
+	}
+	return strings.Join(list, ", ")
+}
+
 // autosave: chụp xong thì lưu luôn thành file, không chỉ chép vào clipboard.
 func autosave() bool { return value("Snip", "Save") != "off" }
 

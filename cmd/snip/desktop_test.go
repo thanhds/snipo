@@ -16,6 +16,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// Phím nóng đăng ký từ desktop ẩn vẫn ăn phím của người đang dùng máy, nên không test nào được đăng ký thật.
+func init() { hotkey = func(uintptr, uintptr, chord) bool { return true } }
+
 var spawning sync.Mutex
 
 // onDesktop chạy lại đúng test này trong một tiến trình con trên desktop riêng, nên cửa sổ và phím tắt thật mà không đụng tới

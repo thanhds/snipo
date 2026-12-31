@@ -38,6 +38,7 @@ const (
 	push               // nút bấm
 	mark               // chèn ký hiệu vào mẫu tên file
 	field              // khung của ô gõ mẫu tên; ô gõ là EDIT thật của Windows để bộ gõ nào cũng dùng được
+	keybox             // ô phím tắt: bấm vào rồi bấm phím mới
 )
 
 type control struct {
@@ -61,15 +62,22 @@ type settings struct {
 	hwnd, edit  uintptr
 	font, paper uintptr // phông chữ và nền của ô gõ
 	back        *canvas
-	scale       float64
+	dpi         float64 // tỉ lệ của màn hình
+	scale       float64 // tỉ lệ đang vẽ, nhỏ hơn dpi khi màn hình thấp quá
 	theme       *theme
 	controls    []control
 	labels      []label
 	hot, held   string // nút đang trỏ, nút đang bấm giữ
 	focus       string
-	keys        bool   // đang đi bằng bàn phím, nên phải hiện viền quanh nút đang đứng
-	trouble     string // vì sao chưa dùng được thư mục vừa chọn
-	cure        string // link tới chỗ sửa được chuyện đó
+	keys        bool    // đang đi bằng bàn phím, nên phải hiện viền quanh nút đang đứng
+	trouble     string  // lời báo đang hiện
+	spot        string  // nằm dưới dòng nào
+	cure        string  // link tới chỗ sửa được chuyện đó
+	calm        bool    // chỉ nhắc, không phải lỗi
+	asking      string  // đang chờ phím mới cho việc nào, theo tên trong tasks
+	ear, ears   uintptr // hook bàn phím, chỉ có trong lúc chờ; và hàm của nó
+	filter      keyFilter
+	pressed     chord // tổ hợp vừa nhấn, chưa nhả
 	calls       chan func()
 }
 
@@ -106,7 +114,8 @@ func serveSettings() {
 func newSettings() *settings {
 	runtime.LockOSThread()
 	mon := monitorAt(cursor())
-	s := &settings{scale: mon.scale, theme: look(), calls: make(chan func(), 16)}
+	s := &settings{dpi: mon.scale, scale: mon.scale, theme: look(), calls: make(chan func(), 16)}
+	s.ears = keyProc(s.hear)
 	s.back, _ = newCanvas(1, 1)
 	s.hwnd = newWindow(classSettings, "Cài đặt Snip", 0, settingsStyle, image.Rectangle{Min: mon.work.Min, Max: mon.work.Min.Add(image.Pt(1, 1))}, s.handle)
 	s.edit = user("CreateWindowExW", 0, uintptr(unsafe.Pointer(utf16("EDIT"))), uintptr(unsafe.Pointer(utf16(pattern()))),
@@ -149,18 +158,104 @@ func (s *settings) px(dip float64) int { return int(dip*s.scale + 0.5) }
 // ---- lựa chọn ----
 
 func (s *settings) set(name, v string) {
-	s.trouble, s.cure = "", "" // lời báo cũ hết thời
+	text := "" // lời báo cũ hết thời
 	if err := setValue("Snip", name, v); err != nil {
-		s.trouble = "Chưa nhớ được lựa chọn này: " + err.Error()
+		text = "Chưa nhớ được lựa chọn này: " + err.Error()
 	}
+	s.say(name, text, "", false)
+}
+
+// say hiện lời báo dưới dòng row; calm là chỉ nhắc, không phải lỗi.
+func (s *settings) say(row, text, cure string, calm bool) {
+	s.spot, s.trouble, s.cure, s.calm = row, text, cure, calm
 	s.refresh()
+}
+
+// tell báo app chính đọc lại giao diện và phím tắt.
+func tell() {
+	user("PostMessageW", user("FindWindowW", uintptr(unsafe.Pointer(utf16(classMain))), 0), wmChanged, 0, 0)
 }
 
 func (s *settings) wear(theme string) {
 	s.set("Theme", theme)
 	s.dress()
-	user("PostMessageW", user("FindWindowW", uintptr(unsafe.Pointer(utf16(classMain))), 0), wmDress, 0, 0) // app chính đổi theo
+	tell()
 }
+
+// ---- phím tắt ----
+
+// listen chờ người dùng bấm phím mới cho một việc. Phải nghe bằng hook, vì tổ hợp mà Windows hay app khác đang giữ không bao giờ tới cửa sổ.
+func (s *settings) listen(name string) {
+	s.hush()
+	s.asking, s.filter = name, keyFilter{}
+	s.ear = hookKeys(s.ears)
+	hearing(s.hwnd, true)
+	s.say(name, "", "", false)
+}
+
+// hush thôi chờ.
+func (s *settings) hush() {
+	if s.asking == "" {
+		return
+	}
+	user("UnhookWindowsHookEx", s.ear)
+	hearing(s.hwnd, false)
+	s.asking = ""
+	s.say("", "", "", false)
+}
+
+// hear nhận mọi phím bấm trong lúc chờ. Phím bổ trợ, Esc, Tab và phím nào không làm phím tắt được thì đi tiếp như thường. Nhả ra mới tính
+// là xong: nhận ngay lúc nhấn thì app chính thấy phím đó lặp lại và chụp luôn.
+func (s *settings) hear(msg, vk, ms uint32) bool {
+	swallow, fire := s.filter.step(msg, vk, ms, func() bool { return keyNames[vk] != "" })
+	if fire {
+		s.pressed = chord{held(), vk}
+		go maskWin()
+	} else if swallow && (msg == wmKeyUp || msg == wmSysKeyUp) {
+		name, c := s.asking, s.pressed
+		s.run(func() { // hook phải trả lời ngay, nên việc để sau
+			if name == s.asking && name != "" {
+				s.assign(name, c)
+			}
+		})
+	}
+	return swallow
+}
+
+// assign đặt phím cho một việc; chord rỗng là tắt. Không nhận được thì nói vì sao, và nếu đang chờ thì vẫn chờ.
+func (s *settings) assign(name string, c chord) {
+	v, why := c.String(), ""
+	for m, k := range tasks {
+		if k.name == name && c == k.std {
+			v = "" // đừng ghim phím mặc định
+		}
+		if k.name != name && c.vk != 0 && c == mode(m).key() {
+			why = v + " đang là phím " + k.does + "."
+		}
+	}
+	free := true
+	if c.vk == 0 {
+		v = "off"
+	} else if r := c.refuse(); r != "" {
+		why = r
+	} else if v != "" && !slices.ContainsFunc(shortcuts(), func(k shortcut) bool { return k.chord == c }) {
+		free = hotkey(s.hwnd, 1, c) // hỏi trước khi báo app chính, kẻo chính nó giữ mất
+		hotkey(s.hwnd, 1, chord{})
+	}
+	if why != "" {
+		s.say(name, why, "", false)
+		return
+	}
+	s.hush()
+	s.focus = name
+	s.set(name, v)
+	tell()
+	if !free {
+		s.say(name, "Windows hoặc app khác đang dùng phím này. Từ giờ Snip nhận thay.", "", true)
+	}
+}
+
+// ---- tên file và nơi lưu ----
 
 // typed là mẫu tên đang nằm trong ô gõ.
 func (s *settings) typed() string {
@@ -195,8 +290,7 @@ func (s *settings) move() {
 				if link != "" {
 					text = "Defender chặn. Cho phép snip.exe rồi chọn lại."
 				}
-				s.trouble, s.cure = "Chưa dùng được "+dir+": "+text, link
-				s.refresh()
+				s.say("Folder", "Chưa dùng được "+dir+": "+text, link, false)
 				return
 			}
 			if home, _ := saveDir(); strings.EqualFold(home, dir) {
@@ -252,9 +346,48 @@ func (s *settings) arrange() int {
 		return x
 	}
 
+	// next xuống dòng dưới. Dòng vừa xong có lời báo thì lời đó nằm ngay bên dưới.
+	next := func(name string, gap float64) {
+		y += px(32)
+		if s.trouble != "" && s.spot == name {
+			tint := t.warn
+			if s.calm {
+				tint = t.dim
+			}
+			box := image.Rect(left, y+px(6), right, y+px(6))
+			box.Max.Y += s.back.write(box, s.trouble, px(13), 0, true).Y
+			s.labels = append(s.labels, label{box: box, text: s.trouble, tint: tint, px: px(13), wrap: true})
+			if y = box.Max.Y; s.cure != "" {
+				y += px(8)
+				buttons(control{id: "cure", text: "Mở Defender", do: func() { go open(s.cure) }})
+				y += px(32)
+			}
+		}
+		y += px(gap)
+	}
+
 	row("Giao diện")
 	options("theme", choice, s.wear, [2]string{"", "Theo Windows"}, [2]string{"light", "Sáng"}, [2]string{"dark", "Tối"})
-	y += px(32 + 28)
+	next("Theme", 28)
+
+	for m, k := range tasks {
+		row("Phím " + k.does)
+		now, box := mode(m).key(), image.Rect(left, y, left+px(220), y+px(32))
+		s.controls = append(s.controls, control{id: k.name, kind: keybox, box: box, on: func() bool { return false }, do: func() { s.listen(k.name) }})
+		text, tint := now.String(), t.text
+		if now.vk == 0 {
+			text, tint = "Tắt", t.dim
+		}
+		if s.asking == k.name {
+			text, tint = "Bấm phím mới…", t.dim
+			buttons(control{id: k.name + ":off", text: "Tắt", do: func() { s.assign(k.name, chord{}) }})
+		} else if now != k.std {
+			buttons(control{id: k.name + ":default", text: "Mặc định", do: func() { s.assign(k.name, k.std) }})
+		}
+		s.labels = append(s.labels, label{box: image.Rect(box.Min.X+px(10), y, box.Max.X-px(6), box.Max.Y), text: text, tint: tint, px: px(14)})
+		next(k.name, 8)
+	}
+	y += px(20)
 
 	row("Tự lưu ảnh")
 	flip("save", autosave, func() {
@@ -264,7 +397,7 @@ func (s *settings) arrange() int {
 			s.set("Save", "")
 		}
 	})
-	y += px(32 + 14)
+	next("Save", 14)
 
 	row("Nơi lưu")
 	list := []control{{id: "folder", text: "Chọn…", do: s.move}}
@@ -273,22 +406,11 @@ func (s *settings) arrange() int {
 	}
 	dir, _ := shelf()
 	s.labels = append(s.labels, label{box: image.Rect(left, y, buttons(list...)-px(6), y+px(32)), text: dir, tint: t.dim, px: px(14), how: linePath})
-	y += px(32)
-	if s.trouble != "" {
-		box := image.Rect(left, y+px(6), right, y+px(6))
-		box.Max.Y += s.back.write(box, s.trouble, px(13), 0, true).Y
-		s.labels = append(s.labels, label{box: box, text: s.trouble, tint: t.warn, px: px(13), wrap: true})
-		if y = box.Max.Y; s.cure != "" {
-			y += px(8)
-			buttons(control{id: "cure", text: "Mở Defender", do: func() { go open(s.cure) }})
-			y += px(32)
-		}
-	}
-	y += px(14)
+	next("Folder", 14)
 
 	row("Tên file")
 	s.controls = append(s.controls, control{id: "name", kind: field, box: image.Rect(left, y, right, y+px(32)), on: func() bool { return false }, do: func() {}})
-	y += px(32 + 8)
+	next("Name", 8)
 	x := left
 	for _, m := range marks {
 		w := wide(m.name) + px(18)
@@ -310,18 +432,18 @@ func (s *settings) arrange() int {
 		}
 		return ""
 	}, func(v string) { s.set("Thumbnail", v) }, [2]string{"", "4 giây"}, [2]string{"10", "10 giây"}, [2]string{"off", "Không hiện"})
-	y += px(32 + 14)
+	next("Thumbnail", 14)
 
 	row("Chạy cùng Windows")
 	flip("startup", autostart, func() {
-		s.trouble, s.cure = "", ""
+		text := ""
 		exe, _ := os.Executable()
 		if err := setAutostart(!autostart(), exe); err != nil {
-			s.trouble = "Chưa đổi được: " + err.Error()
+			text = "Chưa đổi được: " + err.Error()
 		}
-		s.refresh()
+		s.say("startup", text, "", false)
 	})
-	y += px(32 + 14)
+	next("startup", 14)
 
 	row("App chụp mặc định")
 	now := "Chưa phải Snip"
@@ -345,7 +467,7 @@ func (s *settings) refresh() {
 			s.back = back
 		}
 		r := rect{0, 0, int32(size.X), int32(size.Y)}
-		user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&r)), settingsStyle, 0, 0, uintptr(s.scale*96))
+		user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&r)), settingsStyle, 0, 0, uintptr(s.dpi*96))
 		user("SetWindowPos", s.hwnd, 0, 0, 0, uintptr(r.r-r.l), uintptr(r.b-r.t), swpNoMove|swpNoZ|swpNoActivate)
 	}
 	box, tall := s.controls[s.find("name")].box, s.back.line(image.Rect(0, 0, 999, 99), "Ấg", s.px(14), 0, measureLine).Y
@@ -353,9 +475,15 @@ func (s *settings) refresh() {
 	invalidate(s.hwnd, s.back.Bounds())
 }
 
-// dress mặc lại giao diện: màu, thanh tiêu đề, và phông chữ của ô gõ theo tỉ lệ màn hình.
+// dress mặc lại giao diện: màu, thanh tiêu đề, và phông chữ của ô gõ theo tỉ lệ màn hình. Trang này không cuộn được, nên màn hình thấp quá
+// thì thu nhỏ cả trang cho vừa.
 func (s *settings) dress() {
 	s.theme = look()
+	var bar rect // phần Windows vẽ quanh trang
+	user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&bar)), settingsStyle, 0, 0, uintptr(s.dpi*96))
+	room := monitorAt(windowRect(s.hwnd).image().Min).work.Dy() - int(bar.b-bar.t)
+	for s.scale = s.dpi; s.arrange()+s.px(40) > room && s.scale > s.dpi/2; s.scale *= 0.97 { // 40 là chỗ cho một lời báo hiện ra sau
+	}
 	menuMode()
 	s.theme.frame(s.hwnd)
 	font, paper := s.font, s.paper
@@ -375,7 +503,7 @@ func (s *settings) compose() {
 	for _, c := range s.controls {
 		round, tint := 7*s.scale, t.icon
 		switch c.kind {
-		case field:
+		case field, keybox:
 			b.Fill(c.box, round, t.ground, 1, all)
 			frame(b, c.box, round, s.scale, t.edge)
 		case option:
@@ -401,7 +529,7 @@ func (s *settings) compose() {
 		if c.id == s.hot && c.kind != field {
 			b.Fill(c.box, round, t.veil, 0.08, all)
 		}
-		if c.id == s.focus && (s.keys || c.kind == field && user("GetFocus") == s.edit) {
+		if c.id == s.asking || c.id == s.focus && (s.keys || c.kind == field && user("GetFocus") == s.edit) {
 			frame(b, c.box.Inset(-s.px(3)), round+3*s.scale, 2*s.scale, t.accent)
 		}
 		if c.text != "" {
@@ -433,6 +561,9 @@ func (s *settings) hit(p image.Point) string {
 }
 
 func (s *settings) press(id string) {
+	if id != s.asking+":off" { // bấm chỗ khác là thôi đổi phím
+		s.hush()
+	}
 	if i := s.find(id); i >= 0 {
 		s.focus = id
 		s.controls[i].do()
@@ -444,10 +575,17 @@ func (s *settings) press(id string) {
 func (s *settings) key(vk uintptr, shift, typing bool) bool {
 	i := s.find(s.focus)
 	switch {
+	case vk == vkTab:
+		s.hush()
+		s.step(shift)
+	case s.asking != "":
+		if vk == vkEscape {
+			s.hush()
+		} else if vk == vkBack {
+			s.assign(s.asking, chord{})
+		}
 	case vk == vkEscape:
 		user("PostMessageW", s.hwnd, wmClose, 0, 0)
-	case vk == vkTab:
-		s.step(shift)
 	case typing:
 		return vk == vkReturn // nuốt đi, nếu không ô gõ kêu bíp
 	case i < 0:
@@ -527,6 +665,7 @@ func (s *settings) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bo
 			}
 			s.set("Name", p)
 		case 0x100: // EN_SETFOCUS
+			s.hush()
 			s.focus = "name"
 			fallthrough
 		case 0x200: // EN_KILLFOCUS
@@ -537,12 +676,15 @@ func (s *settings) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bo
 			user("SetFocus", s.edit)
 		}
 	case 0x06: // WM_ACTIVATE: có thể vừa đổi app mặc định trong Settings của Windows
+		if uint16(wp) == 0 { // sang cửa sổ khác
+			s.hush()
+		}
 		s.refresh()
 		return 0, false
 	case wmSetting:
 		s.dress()
 	case wmDPIChanged:
-		s.scale = float64(uint16(wp)) / 96
+		s.dpi = float64(uint16(wp)) / 96
 		r := (*rect)(ptr(lp)).image()
 		user("SetWindowPos", hwnd, 0, uintptr(r.Min.X), uintptr(r.Min.Y), 0, 0, swpNoSize|swpNoZ|swpNoActivate)
 		s.dress()
@@ -574,7 +716,7 @@ func (s *settings) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bo
 		invalidate(hwnd, s.back.Bounds())
 	case wmLUp:
 		held := s.held
-		if s.held = ""; held != "" && held == s.hit(at) {
+		if s.held = ""; held == s.hit(at) { // kể cả bấm vào chỗ trống
 			s.press(held)
 		}
 	case wmClose:

@@ -103,7 +103,7 @@ func main() {
 		}
 		if title != "" {
 			a.run(func() {
-				a.notify(title, "Win+Shift+S chụp, Win+Shift+X đọc chữ và mã QR, Win+Shift+R quay", "")
+				a.notify(title, tips(), "")
 			})
 		}
 	}()

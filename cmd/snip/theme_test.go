@@ -124,19 +124,38 @@ func TestThemeFollowsChoice(t *testing.T) {
 		t.Errorf("Windows đổi sang tối mà cửa sổ vẽ còn thanh %08x, nền %08x", bar, ground)
 	}
 	setValue("Snip", "Theme", "light") // rồi chọn Sáng trong trang cài đặt: tiến trình đó ghi registry rồi nhắn sang
-	user("PostMessageW", b.a.hwnd, wmDress, 0, 0)
+	user("PostMessageW", b.a.hwnd, wmChanged, 0, 0)
 	if bar, _ := paint(); bar != opaque(lightTheme.bar) {
 		t.Errorf("chọn Sáng mà cửa sổ vẽ còn thanh %08x", bar)
 	}
 }
 
+// Máy dùng bảng mã UTF-8 từng bị bẻ dòng giữa chữ: "dán" thành "dá" rồi "n".
+func TestWriteKeepsWords(t *testing.T) {
+	c, err := newCanvas(8, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.close()
+	wide := func(s string) int { return c.write(image.Rect(0, 0, 9999, 0), s, 13, 0, true).X }
+	for _, s := range []string{"chép, dán.", "xem Quầy", "gõ chữ"} {
+		first, _, _ := strings.Cut(s, " ")
+		if got := c.write(image.Rect(0, 0, wide(s)-2, 0), s, 13, 0, true); got.X > wide(first)+8 { // chừa chỗ cho dấu cách cuối dòng
+			t.Errorf("%q: dòng đầu rộng %d, chỉ được chứa %q rộng %d", s, got.X, first, wide(first))
+		}
+	}
+}
+
 func TestTrayMenu(t *testing.T) {
+	ownHive(t)
+	setValue("Snip", "KeyShoot", "PrtSc")
+	setValue("Snip", "KeyFilm", "off")
 	m := new(app).newMenu()
 	defer user("DestroyMenu", m)
-	for id, want := range map[uintptr]string{snap: "Chụp", words: "Đọc chữ", filming: "Quay màn hình", folder: "Mở thư mục ảnh", configure: "Cài đặt…", quit: "Thoát"} {
+	for id, want := range map[uintptr]string{snap: "Chụp\tPrtSc", words: "Đọc chữ, mã QR\tWin+Shift+X", filming: "Quay màn hình", folder: "Mở thư mục ảnh", configure: "Cài đặt…", quit: "Thoát"} {
 		var b [64]uint16
 		user("GetMenuStringW", m, id, uintptr(unsafe.Pointer(&b)), uintptr(len(b)), 0)
-		if got := windows.UTF16ToString(b[:]); !strings.HasPrefix(got, want) {
+		if got := windows.UTF16ToString(b[:]); strings.TrimSpace(got) != want {
 			t.Errorf("mục %d là %q, muốn %q", id, got, want)
 		}
 	}
