@@ -1,0 +1,72 @@
+# Snip
+
+Chụp màn hình thay Snipping Tool: bấm là lên, vì app nằm sẵn chứ không phải khởi động lại mỗi lần. Đọc được chữ (tiếng Việt, tiếng Anh) và mã QR ngay trên máy. Một file exe khoảng 13 MB.
+
+![Trỏ tới đâu viền vùng đó, lăn chuột đổi cỡ, bấm để chụp, rồi đọc chữ theo vùng](docs/demo.gif)
+
+## Dùng
+
+`Win+Shift+S`, rồi:
+
+| | |
+|---|---|
+| Kéo chuột | chụp đúng chỗ kéo |
+| Bấm một cái | chụp vùng đang có viền: khung, thẻ, bảng, ảnh hay khối chữ dưới con trỏ |
+| Lăn chuột | lăn lên thì lấy rộng hơn, hết cỡ là cả cửa sổ; lăn xuống thì lấy hẹp hơn |
+| Trỏ vào thanh tiêu đề rồi bấm | chụp cả cửa sổ |
+| Enter | chụp cả màn hình đang trỏ |
+| Esc, chuột phải | bỏ |
+
+Ảnh vào clipboard và vào thư mục Screenshots. Ảnh thu nhỏ hiện ở góc vài giây, bấm vào nửa trái để vẽ.
+
+`Win+Shift+X`: chọn vùng y như trên, nhưng thứ vào clipboard là chữ trong vùng đó, hoặc nội dung mã QR nếu có. (`Win+Shift+T`, phím đọc chữ sẵn có của Windows, cũng vào đây.) Ảnh vừa chụp cũng đọc được: bấm nửa phải của ảnh thu nhỏ, nửa trái là vẽ. Nhìn lại nội dung hiện ở góc trước khi dùng, nhất là số tiền và số tài khoản: đọc chữ từ ảnh không bao giờ đúng tuyệt đối.
+
+Trong cửa sổ vẽ: `1` bút, `2` mũi tên, `3` khung, `4` bút dạ, `5` che mờ, `6` cắt. `Ctrl+Z`, `Ctrl+Y`. `Enter` là chép, lưu thành file mới rồi đóng; `Ctrl+C` chỉ chép; `Ctrl+S` chỉ lưu. Ảnh gốc không bao giờ bị ghi đè.
+
+## Cài
+
+Cần Windows 11 (chưa thử trên bản khác) và [Go](https://go.dev/dl/) 1.26 trở lên để build. Phần đọc chữ cần WebView2, Windows 11 có sẵn.
+
+1. Build theo mục [Build](#build) rồi mở `bin\snip.exe`. Từ lần đó app tự chạy cùng Windows (tắt được trong menu ở khay hệ thống).
+2. Dùng thử thấy ổn rồi thì chuột phải vào biểu tượng ở khay hệ thống, chọn `App chụp mặc định…`, rồi chọn Snip cho `MS-SCREENCLIP`. Bước này để phím vẫn mở Snip cả khi cửa sổ quyền admin đang ở trước, hoặc khi Snip bị tắt. Windows không cho app tự làm bước này.
+
+Sau bước 2, `Win+Shift+R` (quay video) đi qua Snip rồi được chuyển lại cho Snipping Tool. Phần chuyển này mới thử với app giả, chưa thử với Snipping Tool thật.
+
+**Báo "Defender chặn Snip lưu ảnh":** máy đang bật Controlled folder access, app nào Defender chưa biết đều không ghi được vào Pictures. Bấm vào thông báo (hoặc mở `windowsdefender://allowappthroughfolder/`), chọn `Add an allowed app`, `Recently blocked apps`, thêm `snip.exe`, rồi thoát và mở lại Snip. Defender nhớ theo đường dẫn, nên build lại vào đúng chỗ cũ thì không phải làm lại.
+
+**Gỡ:** bỏ dấu `Chạy cùng Windows`, chọn `Thoát`, rồi trong Settings chọn lại Snipping Tool cho `MS-SCREENCLIP`.
+
+Dời thư mục đi chỗ khác thì mở lại `snip.exe` một lần để nó sửa đường dẫn. Build bản mới xong cũng chỉ cần mở nó: bản đang chạy tự thoát nhường chỗ, trừ khi còn nét vẽ chưa lưu.
+
+## Khi thấy chậm
+
+`%LOCALAPPDATA%\snip\snip.log` ghi từng lần chụp: đi đường nào (`phím`, `link`, `khay`), mấy mili giây thì lớp phủ lên hình, mấy mili giây thì ảnh sẵn sàng, dò ra bao nhiêu vùng trong cửa sổ đang trỏ. Lần đọc chữ thì ghi số ký tự và thời gian, không ghi nội dung.
+
+## Build
+
+```powershell
+go build -trimpath -ldflags "-s -w -H windowsgui" -o bin/snip.exe .
+```
+
+Chỉ khi đổi icon hay manifest trong `res/`:
+
+```powershell
+go run ./tools/icon
+wails3 generate syso -arch amd64 -icon res/icon.ico -manifest res/app.manifest -info res/info.json -out rsrc_windows_amd64.syso
+```
+
+## Test
+
+`go test ./...` chạy cửa sổ thật trên desktop ẩn, không đụng tới màn hình, clipboard hay thư mục ảnh đang dùng. Đo tốc độ trên màn hình thật (người đang dùng máy không thấy gì):
+
+```powershell
+$env:SNIP_BENCH = 1; go test . -run RealScreen -v -count=1
+```
+
+App nào hay bị dò vùng sai thì chụp cả cửa sổ đó, bỏ ảnh vào một thư mục rồi chạy lệnh dưới. Mỗi ảnh ra thêm một ảnh `map-*.png`, mỗi vùng một màu:
+
+```powershell
+$env:ZONES = "D:\duong\dan"; go test ./zone -run Eval -v -count=1
+```
+
+Thiết kế và lý do: [docs/design.md](docs/design.md). Phần đọc chữ dùng Tesseract.js, mã QR dùng gozxing; giấy phép của mọi phần bên thứ ba nằm trong [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

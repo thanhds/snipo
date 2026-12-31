@@ -1,0 +1,131 @@
+# Snip
+
+App chụp màn hình thay Snipping Tool, viết bằng Go, gọi thẳng Win32, không cgo. Nằm sẵn ở khay hệ thống. Riêng phần đọc chữ chạy trong một tiến trình phụ có WebView2.
+
+## Vì sao có app này
+
+Đo trên một laptop Windows 11 (build 26220) dùng hằng ngày, tháng 12/2026:
+
+- Win+Shift+S chỉ là `explorer` mở link `ms-screenclip:///?source=HotKey`, mỗi lần một tiến trình Snipping Tool mới.
+- 12 ngày: 61 lần mở, 44 tiến trình không thoát (1,4 GB, gần 33 nghìn handle), 20 lần không ra ảnh (gồm cả lần tự bỏ), 16 lần phải bấm lại trong vòng một phút.
+- Máy chạy sát trần bộ nhớ (73,9/77,9 GB), nên thứ gì phải khởi động mới đều chậm.
+- 30 ngày: 265 ảnh, không file nào bị sửa lại, không quay video.
+
+## Phạm vi
+
+Có: chụp vùng, cửa sổ, cả màn hình; tự chép vào clipboard; tự lưu vào thư mục Screenshots với đúng kiểu tên của Snipping Tool; vẽ nhanh trong cửa sổ riêng (bút, mũi tên, khung, bôi vàng, che mờ, cắt, hoàn tác).
+
+Thêm sau: đọc chữ và mã QR, dò vùng bên trong cửa sổ; mỗi thứ có mục riêng ở dưới.
+
+Không: quay video, viết chữ lên ảnh, hẹn giờ, bảng cài đặt.
+
+Hỏng là khi: bấm phím mà không lên; lên mà phải chờ; làm mất ảnh; làm hỏng Win+Shift+R đang dùng được.
+
+## Cách làm đã chọn
+
+| Cách | Được | Mất |
+|---|---|---|
+| **Go (chọn)** | Có sẵn toolchain; nhẹ; gọi thẳng Win32 được mà không cần cgo | RAM khoảng chục MB, hơn Rust vài MB |
+| Rust | Nhẹ nhất | Phải cài thêm toolchain, mà không nhanh hơn vì thời gian nằm ở Windows |
+
+## Bấm phím tới lúc chọn được vùng
+
+Chụp cả hai màn hình mất 45-80 ms, còn đưa một lớp phủ lên hình chỉ 10-20 ms. Nên:
+
+1. **Lớp tối** (cửa sổ đen, độ đục 50%, tạo sẵn) hiện ngay, được loại khỏi ảnh chụp bằng `WDA_EXCLUDEFROMCAPTURE`. Nếu Windows từ chối loại nó ra thì chụp trước rồi mới hiện.
+2. Lớp tối lên hình rồi mới chụp: chụp song song làm lớp tối lên chậm hẳn (60 ms).
+3. **Cửa sổ ảnh đứng yên** thay vào, vẽ ảnh vừa chụp tối đúng 50% nên mắt không thấy chuyển. Cửa sổ này không bị loại khỏi ảnh chụp, để người dùng qua Parsec vẫn nhìn thấy.
+
+Kéo là chọn vùng. Bấm một cái là lấy vùng đang được viền (xem mục dưới). Enter lấy cả màn hình đang trỏ. Esc hoặc chuột phải là bỏ. Bấm Win+Shift+S lần nữa thì làm lại từ đầu, nên không bao giờ kẹt. Esc và Enter đăng ký bằng `RegisterHotKey` trong lúc chọn, không phụ thuộc cửa sổ nào đang có focus.
+
+Số đo trên màn hình thật (`bench_test.go`, 15 lần, máy vừa khởi động lại, còn trống khoảng 10 GB RAM):
+
+| | Trung vị | Tệ nhất |
+|---|---|---|
+| Phím vào hệ thống tới lúc hook thấy | dưới 0,1 ms | 0,5 ms |
+| Lớp tối lên hình | 12 ms | 22 ms |
+| Ảnh đứng yên thay vào | 57 ms | 75 ms |
+| Lớp tối, sau khi app bị ép nhả hết RAM | 12 ms | 26 ms |
+
+Chưa đo lúc máy cạn RAM, mà đó mới là lúc Snipping Tool tệ nhất (khi điều tra máy chỉ còn 0,2 GB trống). Muốn biết Snip lúc đó ra sao thì xem `snip.log`.
+
+Từng thử ghim app trong RAM (`SetProcessWorkingSetSizeEx`), nhưng phép ép nhả RAM vẫn lấy đi gần hết (20,6 còn 0,6 MB), nên chưa biết ghim có ích gì không. Đã bỏ, không theo tiếp.
+
+Tắt bộ gõ cho cả tiến trình (`ImmDisableIME`): để bật thì mỗi lần đổi focus có lúc đứng tới 2 giây.
+
+## Dò vùng bên trong cửa sổ
+
+Ban đầu bấm một cái chỉ lấy được cả cửa sổ. Phần này thêm ngày 31/12/2026.
+
+| Cách | Được | Mất |
+|---|---|---|
+| **Nhìn điểm ảnh của ảnh đứng yên (chọn)** | App nào cũng dò được; kết quả luôn khớp với thứ đang thấy; không đụng tới app khác | Đoán theo hình nên có lúc sai; hai khối không có viền mà cũng không cách nhau thì không tách được |
+| Hỏi app qua UI Automation | Biết đúng từng phần tử | Edge, VS Code, Claude chạy trên Chromium: PixPin phải bắt người dùng mở trình duyệt với `--force-renderer-accessibility`, Snipaste không thấy được bên trong trang web. Câu trả lời là của màn hình lúc hỏi chứ không phải của ảnh đứng yên |
+| Cửa sổ con, như ShareX | Rẻ nhất | Trong chín app hay dùng đem thử chỉ Explorer và Studio 3T có cửa sổ con |
+
+**Chọn vùng nào:** vùng nhỏ nhất chứa con trỏ mà rộng từ 200 và cao từ 80 điểm (98% trong 3.199 ảnh chụp thật của một người dùng rộng hơn 280 và cao hơn 96). Lăn chuột để ra vùng ngoài, hết cỡ là cả cửa sổ, hoặc vào vùng trong, kể cả vùng nhỏ như nút, ô nhập. Vùng đã lăn tới được giữ cho tới khi con trỏ ra khỏi nó. Trỏ vào 32 điểm trên cùng của cửa sổ thì lấy cả cửa sổ, để việc hay làm nhất trước đây vẫn chỉ là một lần bấm.
+
+**Cách dò** ghi ở đầu [zone.go](../zone/zone.go). Dò ngay trên luồng giao diện, mỗi cửa sổ một lần, lúc con trỏ vào nó: cửa sổ thật mất 1-15 ms, trường hợp cố tình làm nặng ở 1920×1080 mất khoảng 20 ms. Làm ở luồng nền thì phải lo ảnh bị đóng giữa chừng, mà đọc vùng nhớ của ảnh đã đóng là sập cả app.
+
+**Đo** bằng `tools/zones/shoot.mjs` và `zone/eval_test.go`: chụp trang công khai bằng Edge ẩn, sáng và tối, lấy toạ độ phần tử làm đáp án. Bảng dưới chỉ tính phần tử nhìn thấy rõ cả bốn cạnh, đúng loại mà bộ dò đi tìm. Nó cho biết khung rõ ràng có bị bỏ sót không, chứ không phải độ đúng nói chung.
+
+| | Khung thật | Trỏ vào là chọn sẵn | Tới được, tính cả lăn chuột |
+|---|---|---|---|
+| 19 trang dùng để chỉnh hằng số | 225 | 72% | 81% |
+| 9 trang khác | 100 | 71% | 77% |
+
+Tập 9 trang không dùng để chỉnh hằng số, nhưng luật về ô lưới biểu đồ thì rút ra từ nó. Phần hụt chủ yếu là dải đầu trang ghép từ vài dòng, và khung chính bị bóng đổ của thanh bên lấn mất vài điểm.
+
+Trỏ bừa một điểm trên trang thì 15-21% không ra vùng nào, tức lấy cả cửa sổ. Phần còn lại có 56% trùng đúng một phần tử của trang; số kia là cụm ghép từ vài phần tử, như tiêu đề kèm đoạn văn hay một hàng thẻ, hoặc là sai.
+
+Với cửa sổ thật (Telegram, Claude, Edge, Outlook, VS Code, RustDesk, Windows Terminal, Studio 3T) mới xem bằng mắt trên sơ đồ khung, chưa có số.
+
+**Trần đã biết:** bảng kẻ ô có chữ sát vạch kẻ, như Excel, chỉ ra cả bảng chứ không tới được từng dòng, từng ô, vì chữ dính vào lưới thành một đám. Các hằng số tính theo điểm ảnh, chưa nhân theo tỉ lệ màn hình.
+
+Các hằng số đều đã thử lệch đi: `alike` 0 còn 77%, 4 còn 75%; `long` 6 còn 80%, 12 còn 77%; `gap` 20 còn 79%; `panel` từ 20 tới 70 gần như không đổi.
+
+## Giành Win+Shift+S
+
+- **Đường chính:** hook bàn phím mức thấp trên luồng riêng. Chỉ so Win+Shift+S, không ghi lại phím nào. Cài lại mỗi phút vì Windows lặng lẽ gỡ hook nào từng trả lời chậm.
+- **Đường dự phòng:** đứng tên nhận link `ms-screenclip`. Hook không thấy phím (cửa sổ quyền admin đang ở trước, app bị tắt) thì `explorer` mở `snip.exe` với link đó; tiến trình mới báo cho app đang chạy rồi thoát, hoặc tự thành app chính. Windows bắt người dùng tự chọn app mặc định trong Settings, app không tự đổi được.
+- Mở một bản build khác khi Snip đang chạy thì bản đang chạy nhường chỗ (`wmLeave`), phân biệt bằng giờ sửa của file exe. Thiếu cái này thì bản mới âm thầm nhờ bản cũ rồi thoát, người dùng tưởng đã lên bản mới: đã xảy ra thật.
+- App bị treo thì hook để phím đi tiếp cho `explorer`; Snip mới được mở ra sẽ kết thúc cái cũ rồi thay chỗ.
+- Link có `type=textExtractor` (Win+Shift+T) thì mở chế độ đọc chữ. Link có `type=recording` (Win+Shift+R) hay dạng gọi từ app khác thì chuyển lại cho Snipping Tool.
+
+## Sau khi chọn
+
+Việc này chạy trên luồng riêng: app khác treo mà đang giữ clipboard thì Windows bắt chờ vài giây, và lúc đó lớp phủ vẫn phải lên được. Ảnh vào clipboard dạng PNG và DIB (độ đục luôn là 255, để dán vào app Chromium không bị trong suốt), rồi ghi file. Trùng tên thì thêm ` (1)`, không bao giờ ghi đè. Ảnh thu nhỏ hiện ở góc dưới phải vài giây; bấm vào thì mở cửa sổ vẽ.
+
+Cửa sổ vẽ: Enter là xong (chép, lưu thành file mới, đóng). Bản gốc luôn còn. Che mờ thay vùng đó bằng các ô màu lấy ngẫu nhiên từ chính nó, nên không dò ngược lại được nội dung như làm mờ hay làm vỡ ô thông thường.
+
+## Đọc chữ và mã QR
+
+`Win+Shift+X` mở cùng lớp phủ đó, viền vàng và con trỏ chữ I. Chọn X vì T xa tay trái, còn X nằm ngay dưới S và đang trống. D gần hơn nhưng PowerToys Mouse Jump dùng rồi. `Win+Shift+T` vẫn nhận, để Snipping Tool khỏi nhảy ra. Chọn xong thì chữ vào clipboard, không chép và không lưu ảnh. Ảnh đã chụp rồi thì bấm nửa phải của ảnh thu nhỏ. Nội dung đọc được hiện ở góc màn hình để thấy ngay có đọc nhầm không.
+
+**Mã QR** đọc bằng gozxing ngay trong app, trước khi đọc chữ. Có mã thì lấy nội dung mã. Người ta hay kéo sát hoặc lẹm vào mã, nên `ocr.QR` nhìn rộng ra ngoài vùng chọn một chút và chỉ lấy mã có tâm nằm trong vùng; nó cũng tự thêm lề trắng và phóng to khi mã nhỏ. Đo trên các mã có trong 3.247 ảnh chụp thật: đọc được 45/46 ảnh (OpenCV 44); kéo sát mép 39/40 (trước khi sửa 35), thu còn một nửa 35/40 (trước 25). Chỉ link web mới bấm mở được, và không bao giờ tự mở.
+
+**Chữ** đọc bằng Tesseract. Bộ đọc có sẵn của Windows nhanh hơn nhiều nhưng không có tiếng Việt: đọc thử sai 82% số từ. Hai mô hình tiếng Việt và tiếng Anh đọc cùng một ảnh song song, rồi `ocr/text.go` ghép lại: mỗi hàng lấy bản đáng tin hơn, riêng chữ số lấy bản tiếng Anh, vì mô hình tiếng Việt đọc số 0 gạch chéo của Consolas thành 9. Chữ được gom theo hàng ngang từ toạ độ từng từ, vì gặp code hay bảng thì Tesseract xáo thứ tự các hàng. Tesseract cần WebView2, thứ vừa nặng vừa có thể treo, nên nó không nằm trong app chính:
+
+- Lúc cần đọc, app mở thêm một `snip.exe --read`. Mọi thứ của WebView2 nằm trong tiến trình phụ đó; nó sập thì phần chụp không hề gì, và lần đọc sau tự mở lại.
+- Mở ngay khi bấm phím đọc chữ, để nạp xong trong lúc người dùng còn đang chọn. Với ảnh thu nhỏ thì chờ tới lúc bấm: trỏ chuột ngang qua góc màn hình mà đã mở 7 tiến trình thì quá tay.
+- Hai phút không dùng thì tắt. Tiến trình phụ và mọi tiến trình WebView2 của nó nằm trong một job của Windows, đóng job là chết hết, kể cả khi Snip bị giết. Để WebView2 tự thoát thì nó còn nằm lại hơn 5 giây.
+- Trang trong WebView2 không ra mạng được: mọi yêu cầu đều do `webview.go` trả lời từ file nhúng trong exe, thứ gì không có thì trả 404.
+
+Đo ngày 30/12/2026, chữ dựng bằng GDI, 8 font, 12-18 px: tiếng Việt sai 3,8% số từ (riêng Cascadia Mono khoảng 13%). Ba dòng chữ mất 0,2-0,35 giây, 2.400 ký tự mất 2,9 giây, lần đầu cộng thêm khoảng 1,5 giây để mở bộ đọc. Lúc bộ đọc đang mở tốn khoảng 290 MB RAM.
+
+Bẫy: `corePath`, `workerPath`, `langPath` trong `ocr/web/ocr.js` thiếu cái nào là Tesseract.js tự lên CDN tải cái đó.
+
+## Quyết định nhỏ (của người viết)
+
+- Không có chữ trên lớp phủ, ảnh thu nhỏ và thanh công cụ; giải thích nằm ở tooltip.
+- Nhật ký ở `%LOCALAPPDATA%\snip\snip.log` ghi mỗi lần chụp đi đường nào và mất bao nhiêu mili giây, để lần sau thấy chậm thì có số mà xem.
+
+## Chưa thử trên máy thật
+
+Test chạy trên desktop ẩn, với màn hình, clipboard và registry giả, nên những thứ sau chưa ai xác nhận:
+
+- Đứng tên app mặc định rồi thoát Snip, bấm phím thì Windows có mở lại nó không. Chưa có gì chứng minh Windows 11 build 26220 tôn trọng lựa chọn này.
+- Win+Shift+R (quay video) sau khi Snip là app mặc định.
+- Bấm phím khi cửa sổ quyền admin, menu hay Start đang mở.
+- Màn hình có tỉ lệ khác 100%. Bộ dò vùng nhiều khả năng phải chỉnh lại từ 150% trở đi.
+- Windows 10.

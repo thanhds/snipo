@@ -1,0 +1,201 @@
+package main
+
+// Khung nhỏ ở góc dưới phải. Chụp xong thì hiện ảnh thu nhỏ: bấm nửa trái để vẽ, nửa phải để đọc chữ. Đọc xong thì hiện nội dung
+// vừa chép. Bấm chuột phải là ẩn, để yên thì tự ẩn, trỏ vào thì ở lại.
+
+import (
+	"image"
+	"time"
+
+	"snip/draw"
+)
+
+const (
+	classPreview = "SnipPreview"
+
+	ground   = 0x16181C // nền quanh ảnh, ở đây và trong cửa sổ vẽ
+	textTint = 0xE6E9ED
+	dimTint  = 0x9AA3AD
+)
+
+var previewFor = 4 * time.Second
+
+type half int
+
+const (
+	outside half = iota
+	leftHalf
+	rightHalf
+)
+
+type preview struct {
+	a    *app
+	hwnd uintptr
+	mon  monitor
+	back *canvas // nil khi đang ẩn
+	at   half    // chuột đang ở đâu
+	pic  picture // ảnh đang hiện
+	notice
+}
+
+// notice là lời hiện thay cho ảnh; said rỗng thì đang hiện ảnh.
+type notice struct {
+	icon draw.Icon
+	said string
+	dim  bool   // lời báo của app, không phải nội dung đọc được
+	link string // bấm vào thì mở
+}
+
+func newPreview(a *app) *preview {
+	p := &preview{a: a}
+	p.hwnd = newWindow(classPreview, "", exTopmost|exTool|exNoActivate, wsPopup, image.Rectangle{}, p.handle)
+	dwmSet(p.hwnd, dwmCorner, dwmRound)
+	return p
+}
+
+func (p *preview) px(dip float64) int { return int(dip*p.mon.scale + 0.5) }
+
+func (p *preview) show(pic picture, mon monitor) {
+	p.hide()
+	p.pic, p.mon = pic, mon
+	size := fit(pic.img.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
+	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), previewFor) // ảnh bé xíu vẫn phải đủ to để bấm trúng
+}
+
+// tell hiện một lời thay cho ảnh; stay bằng 0 thì để đó tới khi có thứ khác thay chỗ.
+func (p *preview) tell(n notice, mon monitor, stay time.Duration) {
+	p.hide()
+	if r := []rune(n.said); len(r) > 600 {
+		n.said = string(r[:600]) + "…" // khung chỉ hiện vài dòng đầu
+	}
+	p.notice, p.mon = n, mon
+	probe, err := newCanvas(1, 1)
+	if err != nil {
+		return
+	}
+	need := probe.write(image.Rect(0, 0, p.px(300), 0), n.said, p.px(13), 0, true)
+	probe.close()
+	p.open(image.Pt(p.px(14+18+12+14)+need.X, p.px(28)+max(min(need.Y, p.px(126)), p.px(18))), stay)
+}
+
+func (p *preview) open(size image.Point, stay time.Duration) {
+	back, err := newCanvas(size.X, size.Y)
+	if err != nil {
+		return // chỉ mất phần xem lại; ảnh và chữ vẫn được chép
+	}
+	p.back = back
+	p.paint()
+	at := p.mon.work.Max.Sub(size).Sub(image.Pt(p.px(16), p.px(16)))
+	place(p.hwnd, image.Rectangle{Min: at, Max: at.Add(size)}, swpShow|swpNoActivate)
+	if stay > 0 {
+		p.hideAfter(stay)
+	}
+}
+
+func (p *preview) hideAfter(d time.Duration) {
+	user("SetTimer", p.hwnd, 1, uintptr(d.Milliseconds()), 0)
+}
+
+func (p *preview) hide() {
+	if p.back == nil {
+		return
+	}
+	user("KillTimer", p.hwnd, 1)
+	hide(p.hwnd)
+	p.back.close()
+	p.back, p.pic, p.notice, p.at = nil, picture{}, notice{}, outside
+}
+
+func (p *preview) paint() {
+	b := &p.back.Image
+	all := b.Bounds()
+	b.Fill(all, 0, ground, 1, all)
+	if p.said != "" {
+		tint, side := uint32(textTint), float64(p.px(18))
+		if p.dim {
+			tint = dimTint
+		} else if p.link != "" {
+			tint = accent
+		}
+		b.Icon(p.icon, float64(p.px(14)), float64(p.px(14)), side, 1.5*p.mon.scale, dimTint, all)
+		p.back.write(image.Rect(p.px(14+18+12), p.px(14), b.W-p.px(14), b.H-p.px(14)), p.said, p.px(13), tint, false)
+	} else {
+		b.Scale(fit(p.pic.img.Bounds().Size(), all), p.pic.img, p.pic.img.Bounds(), all)
+		if p.at != outside {
+			b.Fill(all, 0, 0, 0.6, all)
+			side := 26 * p.mon.scale
+			for i, icon := range [...]draw.Icon{draw.IconPen, draw.IconText} {
+				tint := uint32(dimTint)
+				if half(i+1) == p.at {
+					tint = 0xFFFFFF
+				}
+				b.Icon(icon, float64(b.W)*(0.25+0.5*float64(i))-side/2, (float64(b.H)-side)/2, side, 1.8*p.mon.scale, tint, all)
+			}
+		}
+	}
+	invalidate(p.hwnd, all)
+}
+
+func (p *preview) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
+	if p.back == nil {
+		return 0, false
+	}
+	at := leftHalf
+	if pointOf(lp).X >= p.back.W/2 {
+		at = rightHalf
+	}
+	switch msg {
+	case wmPaint:
+		painting(hwnd, p.back.blit)
+	case wmErase:
+		return 1, true
+	case wmSetCursor:
+		if p.said != "" && p.link == "" {
+			setCursor(arrowCursor)
+		} else {
+			setCursor(handCursor)
+		}
+		return 1, true
+	case wmTimer:
+		p.hide()
+	case wmMouseMove:
+		if p.at == outside {
+			user("KillTimer", hwnd, 1)
+			trackLeave(hwnd)
+		}
+		if at != p.at {
+			if p.at = at; p.said == "" {
+				p.paint()
+			}
+		}
+	case wmMouseLeave:
+		p.at = outside
+		p.paint()
+		p.hideAfter(previewFor / 2)
+	case wmLUp:
+		pic, mon, n := p.pic, p.mon, p.notice
+		p.hide()
+		switch {
+		case n.link != "":
+			go open(n.link)
+		case n.said != "":
+		case at == rightHalf:
+			p.a.read(pic.img, pic.img.Bounds(), mon)
+		default:
+			p.a.edit(pic, mon)
+		}
+	case wmRUp:
+		p.hide()
+	default:
+		return 0, false
+	}
+	return 0, true
+}
+
+// fit đặt hình cỡ size vào giữa box, thu nhỏ cho vừa nhưng không bao giờ phóng to.
+func fit(size image.Point, box image.Rectangle) image.Rectangle {
+	k := min(1, float64(box.Dx())/float64(size.X), float64(box.Dy())/float64(size.Y))
+	w, h := max(int(float64(size.X)*k+0.5), 1), max(int(float64(size.Y)*k+0.5), 1)
+	at := box.Min.Add(image.Pt((box.Dx()-w)/2, (box.Dy()-h)/2))
+	return image.Rectangle{Min: at, Max: at.Add(image.Pt(w, h))}
+}

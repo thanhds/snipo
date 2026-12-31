@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.gz   binary
+*.gif  binary
+*.ico  binary
+*.syso binary
+# Của bên thứ ba, chép nguyên từ gói npm: không đổi ký tự xuống dòng, không tính vào thống kê ngôn ngữ.
+ocr/web/*.min.js  -text -diff linguist-vendored
+ocr/web/*.wasm.js -text -diff linguist-vendored
