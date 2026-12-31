@@ -9,11 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
+
+	"snip/com"
 )
 
 const origin = "http://snip.localhost" // tên tuỳ ý; mọi yêu cầu đều bị chặn lại ở đây nên không có gì ra tới mạng
@@ -23,32 +24,6 @@ type page struct {
 	message   func(string)                                 // trang gửi tới
 	failed    func(error)                                  // không mở được, hoặc đã sập
 	env, view uintptr
-}
-
-// ptr đổi uintptr do Windows trả về sang con trỏ mà go vet không kêu.
-func ptr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
-
-// com gọi hàm thứ n trong bảng hàm của đối tượng COM obj.
-//
-//go:uintptrescapes
-func com(obj uintptr, n uintptr, args ...uintptr) error {
-	fn := *(*uintptr)(ptr(*(*uintptr)(ptr(obj)) + n*8))
-	hr, _, _ := syscall.SyscallN(fn, append([]uintptr{obj}, args...)...)
-	return failure(hr)
-}
-
-func failure(hr uintptr) error {
-	if int32(hr) >= 0 {
-		return nil
-	}
-	return fmt.Errorf("WebView2: %w (%#x)", syscall.Errno(uint32(hr)), uint32(hr))
-}
-
-const release = 2 // hàm thứ hai của mọi đối tượng COM; thứ nhất là AddRef
-
-func text16(s string) uintptr {
-	p, _ := windows.UTF16PtrFromString(s)
-	return uintptr(unsafe.Pointer(p))
 }
 
 // listener là đối tượng COM nhận lời gọi lại. Mọi giao diện nhận sự kiện của WebView2 đều có đúng một hàm riêng với hai tham số,
@@ -82,21 +57,21 @@ var (
 	}
 )
 
-func listen(do func(a, b uintptr)) uintptr {
+func listen(do func(a, b uintptr)) *listener {
 	l := &listener{&listenerVtbl, do}
 	listeners = append(listeners, l)
-	return uintptr(unsafe.Pointer(l))
+	return l
 }
 
 // done là listener cho việc chạy nền: tham số đầu là mã lỗi, tham số sau là đối tượng vừa tạo.
-func (p *page) done(next func(obj uintptr) error) uintptr {
+func (p *page) done(next func(obj uintptr) error) *listener {
 	return listen(func(hr, obj uintptr) {
-		err := failure(hr)
+		err := com.Check(hr)
 		if err == nil {
 			err = next(obj)
 		}
 		if err != nil {
-			p.failed(err)
+			p.failed(fmt.Errorf("WebView2: %w", err))
 		}
 	})
 }
@@ -115,31 +90,33 @@ func (p *page) open(dataDir string) error {
 	if err != nil {
 		return err
 	}
-	hr, _, _ := create.Call(1, 0, text16(dataDir), 0, p.done(func(env uintptr) error {
+	hr, _, _ := create.Call(1, 0, uintptr(unsafe.Pointer(com.Text(dataDir))), 0, uintptr(unsafe.Pointer(p.done(func(env uintptr) error {
 		p.env = env
-		com(env, 1)
-		return com(env, 3 /*CreateCoreWebView2Controller*/, ^uintptr(2) /*HWND_MESSAGE*/, p.done(p.start))
-	}))
-	return failure(hr)
+		com.Call(env, 1)
+		return com.Call(env, 3 /*CreateCoreWebView2Controller*/, ^uintptr(2) /*HWND_MESSAGE*/, uintptr(unsafe.Pointer(p.done(p.start))))
+	}))))
+	if err := com.Check(hr); err != nil {
+		return fmt.Errorf("WebView2: %w", err)
+	}
+	return nil
 }
 
 func (p *page) start(controller uintptr) error {
-	com(controller, 1)
+	com.Call(controller, 1)
 	var token int64
-	at := uintptr(unsafe.Pointer(&token))
 	return errors.Join(
-		com(controller, 25 /*get_CoreWebView2*/, uintptr(unsafe.Pointer(&p.view))),
-		com(p.view, 34 /*add_WebMessageReceived*/, listen(func(_, args uintptr) {
+		com.Call(controller, 25 /*get_CoreWebView2*/, uintptr(unsafe.Pointer(&p.view))),
+		com.Call(p.view, 34 /*add_WebMessageReceived*/, uintptr(unsafe.Pointer(listen(func(_, args uintptr) {
 			var s *uint16
-			if com(args, 5 /*TryGetWebMessageAsString*/, uintptr(unsafe.Pointer(&s))) == nil {
+			if com.Call(args, 5 /*TryGetWebMessageAsString*/, uintptr(unsafe.Pointer(&s))) == nil {
 				defer windows.CoTaskMemFree(unsafe.Pointer(s))
 				p.message(windows.UTF16PtrToString(s))
 			}
-		}), at),
-		com(p.view, 25 /*add_ProcessFailed*/, listen(func(_, _ uintptr) { p.failed(errors.New("bộ đọc chữ bị sập")) }), at),
-		com(p.view, 57 /*AddWebResourceRequestedFilter*/, text16("*"), 0),
-		com(p.view, 55 /*add_WebResourceRequested*/, listen(func(_, args uintptr) { p.answer(args) }), at),
-		com(p.view, 5 /*Navigate*/, text16(origin+"/index.html")),
+		}))), uintptr(unsafe.Pointer(&token))),
+		com.Call(p.view, 25 /*add_ProcessFailed*/, uintptr(unsafe.Pointer(listen(func(_, _ uintptr) { p.failed(errors.New("bộ đọc chữ bị sập")) }))), uintptr(unsafe.Pointer(&token))),
+		com.Call(p.view, 57 /*AddWebResourceRequestedFilter*/, uintptr(unsafe.Pointer(com.Text("*"))), 0),
+		com.Call(p.view, 55 /*add_WebResourceRequested*/, uintptr(unsafe.Pointer(listen(func(_, args uintptr) { p.answer(args) }))), uintptr(unsafe.Pointer(&token))),
+		com.Call(p.view, 5 /*Navigate*/, uintptr(unsafe.Pointer(com.Text(origin+"/index.html")))),
 	)
 }
 
@@ -147,11 +124,11 @@ func (p *page) start(controller uintptr) error {
 func (p *page) answer(args uintptr) {
 	var request, response uintptr
 	var uri *uint16
-	if com(args, 3 /*get_Request*/, uintptr(unsafe.Pointer(&request))) != nil {
+	if com.Call(args, 3 /*get_Request*/, uintptr(unsafe.Pointer(&request))) != nil {
 		return
 	}
-	defer com(request, release)
-	if com(request, 3 /*get_Uri*/, uintptr(unsafe.Pointer(&uri))) != nil {
+	defer com.Free(request)
+	if com.Call(request, 3 /*get_Uri*/, uintptr(unsafe.Pointer(&uri))) != nil {
 		return
 	}
 	defer windows.CoTaskMemFree(unsafe.Pointer(uri))
@@ -170,14 +147,16 @@ func (p *page) answer(args uintptr) {
 	if stream == 0 {
 		return
 	}
-	defer com(stream, release)
-	if com(p.env, 4 /*CreateWebResourceResponse*/, stream, status, text16(reason), text16("Content-Type: "+mime+"\r\nCache-Control: no-store"), uintptr(unsafe.Pointer(&response))) == nil {
-		com(args, 5 /*put_Response*/, response)
-		com(response, release)
+	defer com.Free(stream)
+	if com.Call(p.env, 4 /*CreateWebResourceResponse*/, stream, status, uintptr(unsafe.Pointer(com.Text(reason))), uintptr(unsafe.Pointer(com.Text("Content-Type: "+mime+"\r\nCache-Control: no-store"))), uintptr(unsafe.Pointer(&response))) == nil {
+		com.Call(args, 5 /*put_Response*/, response)
+		com.Free(response)
 	}
 }
 
-func (p *page) send(s string) { com(p.view, 33 /*PostWebMessageAsString*/, text16(s)) }
+func (p *page) send(s string) {
+	com.Call(p.view, 33 /*PostWebMessageAsString*/, uintptr(unsafe.Pointer(com.Text(s))))
+}
 
 // runtimeDLL tìm WebView2 Runtime cài trong máy; Windows 11 có sẵn.
 func runtimeDLL() (string, error) {
