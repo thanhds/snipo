@@ -482,7 +482,7 @@ func (s *settings) dress() {
 	var bar rect // phần Windows vẽ quanh trang
 	user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&bar)), settingsStyle, 0, 0, uintptr(s.dpi*96))
 	room := monitorAt(windowRect(s.hwnd).image().Min).work.Dy() - int(bar.b-bar.t)
-	for s.scale = s.dpi; s.arrange()+s.px(40) > room && s.scale > s.dpi/2; s.scale *= 0.97 { // 40 là chỗ cho một lời báo hiện ra sau
+	for s.scale = s.dpi; s.arrange()+s.px(40) > room && s.scale > 0.75; s.scale *= 0.97 { // 40 là chỗ cho một lời báo hiện ra sau; nhỏ hơn 0,75 thì khó đọc
 	}
 	menuMode()
 	s.theme.frame(s.hwnd)
