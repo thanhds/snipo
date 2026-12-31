@@ -4,12 +4,36 @@ A fast Snipping Tool replacement for Windows 11. It stays in the tray, so the ov
 
 ![Zones light up under the cursor, the wheel resizes them, a click captures, then text is read from a zone](docs/demo.gif)
 
+## Demo
+
+Record a zone, then export it as a GIF:
+
+![Pick a zone, record it, stop from the timer, export a GIF from the thumbnail](docs/record.gif)
+
+Draw on a capture, then change the theme and file names:
+
+![Highlight, blur, box and arrow on a capture, then the settings page](docs/edit.gif)
+
+## Features
+
 - **Smart zones:** hover a panel, card, table or image and click to capture exactly that.
 - **OCR and QR:** Vietnamese and English, fully offline.
 - **Screen recording:** MP4, with one-click GIF export.
 - **Quick markup:** pen, arrow, box, highlighter, blur, crop.
 
 The interface is in Vietnamese only.
+
+## Compared with Snipping Tool
+
+| | Snip | Snipping Tool 11.2611 |
+|---|---|---|
+| Overlay on screen, median | 28 ms | 379 ms |
+| Overlay on screen, slowest | 40 ms | 676 ms |
+| Size | 13 MB, one exe | 587 MB installed |
+| Processes left after 10 captures | none, it is one tray process | 10 |
+| Private memory after 10 captures | 22 MB | about 850 MB, held by those 10 |
+
+Measured on one Windows 11 laptop (Ryzen 7 4800HS, 24 GB RAM, two 1080p screens): 10 captures each, cancelled with `Esc`. Snip was triggered by its shortcut, Snipping Tool by the link Windows opens for that shortcut. Reproduce it with `TestCompare` in [compare_test.go](cmd/snip/compare_test.go).
 
 ## Shortcuts
 
