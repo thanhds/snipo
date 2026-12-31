@@ -69,4 +69,8 @@ App nào hay bị dò vùng sai thì chụp cả cửa sổ đó, bỏ ảnh và
 $env:ZONES = "D:\duong\dan"; go test ./zone -run Eval -v -count=1
 ```
 
-Thiết kế và lý do: [docs/design.md](docs/design.md). Phần đọc chữ dùng Tesseract.js, mã QR dùng gozxing; giấy phép của mọi phần bên thứ ba nằm trong [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
+Thiết kế và lý do: [docs/design.md](docs/design.md).
+
+## Giấy phép
+
+[MIT](LICENSE). Phần đọc chữ dùng Tesseract.js, mã QR dùng gozxing; giấy phép của mọi phần bên thứ ba nằm trong [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
