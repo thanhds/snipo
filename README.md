@@ -10,16 +10,17 @@ Record a zone, then export it as a GIF:
 
 ![Pick a zone, record it, stop from the timer, export a GIF from the thumbnail](docs/record.gif)
 
-Draw on a capture, then change the theme and file names:
+Draw and type on a capture, then change the theme, shortcuts and file names:
 
-![Highlight, blur, box and arrow on a capture, then the settings page](docs/edit.gif)
+![Highlight, blur, box, arrow and text on a capture, then the settings page](docs/edit.gif)
 
 ## Features
 
 - **Smart zones:** hover a panel, card, table or image and click to capture exactly that.
 - **OCR and QR:** Vietnamese and English, fully offline.
 - **Screen recording:** MP4, with one-click GIF export.
-- **Quick markup:** pen, arrow, box, highlighter, blur, crop.
+- **Quick markup:** pen, arrows, shapes, text, highlighter, blur, crop.
+- **Your own shortcuts:** change or turn off any of them.
 
 The interface is in Vietnamese only.
 
