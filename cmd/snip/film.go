@@ -90,7 +90,7 @@ func serveFilm(args []string, in io.Reader, out io.Writer) {
 				last.Broken = err.Error()
 			}
 			if shot != nil {
-				size := fit(shot.Bounds().Size(), image.Rect(0, 0, 480, 300)).Size()
+				size := fit(shot.Bounds().Size(), image.Rect(0, 0, 2*thumbWide, 2*thumbTall)).Size()
 				small := draw.New(size.X, size.Y)
 				small.Scale(small.Bounds(), shot, shot.Bounds(), small.Bounds())
 				last.Shot = encodePNG(small)

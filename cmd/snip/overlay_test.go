@@ -338,6 +338,7 @@ func TestCaptureBeforeShotArrives(t *testing.T) {
 
 	b.a.trigger("test", shoot) // huỷ khi ảnh còn đang trên đường về
 	waitFor(t, "lớp tối", func() bool { return shown(classDim) })
+	b.ui(func() {}) // lớp tối hiện trước khi Esc được đăng ký xong; gửi sớm hơn thì Windows bỏ mất phím
 	user("PostMessageW", b.a.hwnd, wmHotkey, vkEscape, 0)
 	time.Sleep(700 * time.Millisecond)
 	if shown(classDim) || shown(classShot) || b.clips() != 2 {

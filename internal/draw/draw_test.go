@@ -307,7 +307,7 @@ func TestDocCrop(t *testing.T) {
 func TestReachCoversDraw(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 4))
 	for n := range 200 {
-		op := Op{Tool: Tool(n % 5), Color: 0x112233, Width: 1 + rng.Float64()*20, Seed: uint64(n)}
+		op := Op{Tool: Tool(n % 5), Color: 0x112233, Width: 1 + rng.Float64()*20, Seed: uint64(n), Head: Head(n / 5 % 4), Shape: Shape(n / 5 % 3), Dash: Dash(n / 20 % 3)}
 		for range 2 + n%4 {
 			op.Pts = append(op.Pts, Pt{rng.Float64() * 120, rng.Float64() * 90})
 		}
@@ -372,6 +372,151 @@ func TestIcons(t *testing.T) {
 		}
 		if n < 40 {
 			t.Errorf("biểu tượng %d gần như trống (%d điểm)", i, n)
+		}
+	}
+}
+
+// Chữ chỉ dính mực đúng chỗ hình của nó, theo đúng độ phủ, và hoàn tác được như mọi nét khác.
+func TestText(t *testing.T) {
+	d := Doc{Base: New(20, 10)}
+	d.Base.Fill(d.Base.Bounds(), 0, 0xFFFFFF, 1, d.Base.Bounds())
+	s := &Stamp{Rect: image.Rect(17, 4, 21, 6), Cover: []uint8{0, 255, 128, 255, 255, 0, 0, 255}} // cột cuối nằm ngoài ảnh
+	op := Op{Tool: Text, Pts: []Pt{{17, 4}}, Color: 0xFF0000, Seed: 7, Stamp: s}
+	if op.Reach() != s.Rect || (Op{Tool: Text, Pts: []Pt{{1, 1}}}).Reach() != (image.Rectangle{}) {
+		t.Error("Reach sai")
+	}
+	d.Add(op)
+	m := d.Render()
+	want := map[image.Point]uint32{{X: 18, Y: 4}: 0xFFFF0000, {X: 19, Y: 4}: 0xFFFF7F7F, {X: 17, Y: 5}: 0xFFFF0000}
+	for i, p := range m.Pix {
+		w, ok := want[image.Pt(i%20, i/20)]
+		if !ok {
+			w = 0xFFFFFFFF
+		}
+		if p != w {
+			t.Errorf("điểm %d,%d là %08x, muốn %08x", i%20, i/20, p, w)
+		}
+	}
+	op.Stamp = &Stamp{Rect: s.Rect, Cover: s.Cover, Plate: image.Rect(14, 2, 25, 8), Paper: 0x0000FF}
+	if op.Reach() != op.Stamp.Plate {
+		t.Error("Reach không tính phần nền")
+	}
+	d.Add(op)
+	if m := d.Render(); m.Pix[4*20+18] != 0xFFFF0000 || m.Pix[4*20+17] != 0xFF0000FF || m.Pix[2*20+14] != 0xFF0000FF || m.Pix[2*20+13] != 0xFFFFFFFF {
+		t.Error("nền phải nằm dưới chữ và đúng ô của nó")
+	}
+	d.Undo()
+	if d.Undo(); d.Render().Pix[4*20+18] != 0xFFFFFFFF {
+		t.Error("hoàn tác mà chữ còn")
+	}
+}
+
+// Mỗi kiểu mũi tên, kiểu hình và kiểu nét phải ra đúng hình của nó.
+func TestStyles(t *testing.T) {
+	paint := func(op Op) *Image {
+		op.Width = 3
+		m := filled(200, 120, white)
+		op.Draw(m, m.Bounds())
+		return m
+	}
+	arrow := func(h Head, d Dash) *Image {
+		op := line(Arrow, Pt{20, 60}, Pt{180, 60})
+		op.Head, op.Dash = h, d
+		return paint(op)
+	}
+	tall := func(m *Image, x int) (n int) {
+		for y := range m.H {
+			if m.at(x, y) != white {
+				n++
+			}
+		}
+		return
+	}
+	open, solid, double, none := arrow(OpenHead, Solid), arrow(SolidHead, Solid), arrow(DoubleHead, Solid), arrow(NoHead, Solid)
+	if none.at(100, 60) == white || tall(none, 172) > 5 {
+		t.Error("đường thẳng không được có đầu nhọn")
+	}
+	if tall(double, 28) <= 5 || tall(double, 172) <= 5 || tall(open, 28) > 5 {
+		t.Error("hai đầu nhọn thì phải xoè ở cả hai đầu")
+	}
+	for y := 58; y < 62; y++ { // tam giác đặc: cột nào cũng liền mạch, không hở như hai nét xoè
+		if solid.at(170, y) == white {
+			t.Error("đầu đặc bị rỗng")
+		}
+	}
+	if tall(solid, 168) <= 6 || tall(solid, 181) != 0 {
+		t.Errorf("đầu đặc: chỗ rộng %d, quá mũi %d", tall(solid, 168), tall(solid, 181))
+	}
+
+	gaps := func(m *Image) (n int) { // số khoảng trống dọc thân
+		for x := 21; x < 150; x++ {
+			if m.at(x, 60) == white && m.at(x-1, 60) != white {
+				n++
+			}
+		}
+		return
+	}
+	if a, b, c := gaps(open), gaps(arrow(OpenHead, Dashed)), gaps(arrow(OpenHead, Dotted)); a != 0 || b < 6 || c <= b {
+		t.Errorf("khoảng trống: liền %d, đứt %d, chấm %d", a, b, c)
+	}
+	if m := arrow(NoHead, Dashed); m.at(20, 60) == white || m.at(179, 60) == white {
+		t.Error("nét đứt phải dính mực ở cả hai đầu")
+	}
+
+	shape := func(s Shape, d Dash) *Image {
+		op := line(Box, Pt{180, 100}, Pt{20, 20})
+		op.Shape, op.Dash = s, d
+		return paint(op)
+	}
+	square, round, oval := shape(Square, Solid), shape(Rounded, Solid), shape(Ellipse, Solid)
+	for name, m := range map[string]*Image{"vuông": square, "bo góc": round, "elip": oval} {
+		if m.at(100, 20) == white || m.at(100, 100) == white || m.at(20, 60) == white || m.at(180, 60) == white || m.at(100, 60) != white {
+			t.Errorf("%s: phải chạm đủ bốn cạnh và rỗng ruột", name)
+		}
+	}
+	if square.at(20, 20) == white || round.at(20, 20) != white || oval.at(20, 20) != white || round.at(40, 20) == white || oval.at(40, 20) != white {
+		t.Error("ba hình phải khác nhau ở góc")
+	}
+	if x, y := 100+int(80*0.6), 60+int(40*0.8); oval.at(x, y) == white { // điểm (3/5, 4/5) nằm trên elip
+		t.Error("elip lệch khỏi đường của nó")
+	}
+	count := func(m *Image) (n int) {
+		for _, p := range m.Pix {
+			if p != white {
+				n++
+			}
+		}
+		return
+	}
+	if a, b := count(oval), count(shape(Ellipse, Dashed)); b < a/2 || b > a*9/10 {
+		t.Errorf("elip nét đứt có %d điểm, nét liền %d", b, a)
+	}
+
+	// Hình bé hay dẹt tới đâu cũng không được hỏng.
+	for _, p := range []Pt{{20, 20}, {20.1, 20}, {21, 90}, {150, 20}, {24, 24}} {
+		for i := range 36 {
+			op := line(Tool(1+i%2), Pt{20, 20}, p)
+			op.Head, op.Shape, op.Dash = Head(i/2%4), Shape(i/2%3), Dash(i/6%3)
+			for _, l := range paint(op).Pix {
+				if l>>24 != 255 {
+					t.Fatalf("%+v ra điểm %08x", op, l)
+				}
+			}
+			if r := op.Reach(); r.Dx() > 200 || r.Dy() > 200 {
+				t.Fatalf("%+v với tới %v", op, r)
+			}
+		}
+	}
+}
+
+func TestEven(t *testing.T) {
+	near := func(a, b Pt) bool { return math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-9 }
+	for _, c := range []struct {
+		tool    Tool
+		b, want Pt
+	}{{Box, Pt{30, 12}, Pt{30, 30}}, {Box, Pt{-5, 30}, Pt{-30, 30}}, {Arrow, Pt{50, 4}, Pt{50, 0}}, {Arrow, Pt{40, 30}, Pt{35, 35}}, {Pen, Pt{7, 3}, Pt{7, 3}}} {
+		if got := Even(c.tool, Pt{}, c.b); !near(got, c.want) {
+			t.Errorf("%v tới %v ra %v, muốn %v", c.tool, c.b, got, c.want)
 		}
 	}
 }

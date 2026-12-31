@@ -13,11 +13,11 @@ App chụp màn hình thay Snipping Tool, viết bằng Go, gọi thẳng Win32,
 
 ## Phạm vi
 
-Có: chụp vùng, cửa sổ, cả màn hình; tự chép vào clipboard; tự lưu vào thư mục Screenshots với đúng kiểu tên của Snipping Tool; vẽ nhanh trong cửa sổ riêng (bút, mũi tên, khung, bôi vàng, che mờ, cắt, hoàn tác).
+Có: chụp vùng, cửa sổ, cả màn hình; tự chép vào clipboard; tự lưu vào thư mục Screenshots với đúng kiểu tên của Snipping Tool; vẽ nhanh trong cửa sổ riêng (bút, mũi tên, khung, bôi vàng, che mờ, cắt, chèn chữ, hoàn tác).
 
 Thêm sau: đọc chữ và mã QR, dò vùng bên trong cửa sổ, quay màn hình và xuất GIF, trang cài đặt; mỗi thứ có mục riêng ở dưới.
 
-Không: ghi âm thanh khi quay, cắt ghép video, viết chữ lên ảnh, hẹn giờ.
+Không: ghi âm thanh khi quay, cắt ghép video, hẹn giờ.
 
 Hỏng là khi: bấm phím mà không lên; lên mà phải chờ; làm mất ảnh hay bản quay.
 
@@ -98,6 +98,10 @@ Việc này chạy trên luồng riêng: app khác treo mà đang giữ clipboar
 
 Cửa sổ vẽ: Enter là xong (chép, lưu thành file mới, đóng). Bản gốc luôn còn. Che mờ thay vùng đó bằng các ô màu lấy ngẫu nhiên từ chính nó, nên không dò ngược lại được nội dung như làm mờ hay làm vỡ ô thông thường.
 
+Mũi tên và khung có bảng chọn kiểu ngay dưới nút (`style.go`): đầu mũi tên, hay hình chữ nhật, bo góc, elip; nét liền, đứt, chấm; ba độ dày. Mỗi công cụ nhớ kiểu riêng tới khi thoát app. Mẫu trong bảng vẽ bằng đúng mã vẽ lên ảnh. Giữ Shift thì ra hình vuông, hình tròn, hay mũi tên thẳng góc.
+
+Chèn chữ (`typing.go`): bấm vào ảnh là gõ, chữ hiện thẳng trên ảnh vì app tự vẽ. Việc gõ thì nhờ một ô `EDIT` của Windows nằm khuất ngoài mép cửa sổ, nên con trỏ, bôi chọn, dán và UniKey đều có sẵn. Bấm ra ngoài hoặc Esc là chốt chữ, không bỏ; muốn bỏ thì Ctrl+Z. Đã chốt thì không sửa lại nội dung được nữa. Nền chữ có ba kiểu, đổi bằng nút trên thanh hoặc Ctrl+B: không nền; nền màu đang chọn với chữ trắng hoặc đen, bên nào dễ đọc hơn; chữ màu trên nền trắng hoặc đen. Bộ gõ có sẵn của Windows không dùng được ở đây, vì app chính tắt bộ gõ cho cả tiến trình; UniKey chạy bằng hook nên không bị.
+
 ## Đọc chữ và mã QR
 
 `Win+Shift+X` mở cùng lớp phủ đó, viền vàng và con trỏ chữ I. Chọn X vì T xa tay trái, còn X nằm ngay dưới S và đang trống. D gần hơn nhưng PowerToys Mouse Jump dùng rồi. `Win+Shift+T` vẫn nhận, để Snipping Tool khỏi nhảy ra. Chọn xong thì chữ vào clipboard, không chép và không lưu ảnh. Ảnh đã chụp rồi thì bấm nửa phải của ảnh thu nhỏ. Nội dung đọc được hiện ở góc màn hình để thấy ngay có đọc nhầm không.
@@ -166,6 +170,7 @@ Test chạy trên desktop ẩn, với màn hình, clipboard và registry giả, 
 - Đứng tên app mặc định rồi thoát Snip, bấm phím thì Windows có mở lại nó không. Chưa có gì chứng minh Windows 11 build 26220 tôn trọng lựa chọn này.
 - Quay màn hình: cả lượt từ lúc bấm phím tới lúc dán video ra app khác, khoá máy hay đổi độ phân giải giữa chừng, màn hình rộng quá 4096 điểm.
 - Bấm phím khi cửa sổ quyền admin, menu hay Start đang mở.
+- Gõ tiếng Việt bằng UniKey vào chữ trên ảnh.
 - Trong trang cài đặt: gõ tiếng Việt vào ô mẫu tên, thư mục bị Defender chặn, ổ mạng thật.
 - Màn hình có tỉ lệ khác 100%. Bộ dò vùng nhiều khả năng phải chỉnh lại từ 150% trở đi.
 - Windows 10.

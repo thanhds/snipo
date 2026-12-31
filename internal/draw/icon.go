@@ -7,7 +7,7 @@ import (
 
 type Icon int
 
-// Sáu biểu tượng đầu theo đúng thứ tự của Tool.
+// Bảy biểu tượng đầu theo đúng thứ tự của Tool.
 const (
 	IconPen Icon = iota
 	IconArrow
@@ -15,6 +15,7 @@ const (
 	IconMarker
 	IconBlur
 	IconCrop
+	IconType
 	IconUndo
 	IconRedo
 	IconDone
@@ -22,6 +23,8 @@ const (
 	IconQR
 	IconPlay
 	IconGIF
+	IconPlate
+	IconCopy
 	IconCount
 )
 
@@ -44,6 +47,7 @@ var icons = func() (l [IconCount][][]Pt) {
 	drop := append([]Pt{{12, 3}}, arc(12, 14.5, 6, -30, 210)...)
 	l[IconBlur] = [][]Pt{append(drop, Pt{12, 3})}
 	l[IconCrop] = [][]Pt{{{6.5, 2.5}, {6.5, 17.5}, {21.5, 17.5}}, {{2.5, 6.5}, {17.5, 6.5}, {17.5, 21.5}}}
+	l[IconType] = [][]Pt{{{5, 7.5}, {5, 4.5}, {19, 4.5}, {19, 7.5}}, {{12, 4.5}, {12, 19.5}}, {{9, 19.5}, {15, 19.5}}}
 	back := append([]Pt{{4, 8.5}}, arc(14.5, 14, 5.5, -90, 90)...)
 	l[IconUndo] = [][]Pt{{{8.5, 4}, {4, 8.5}, {8.5, 13}}, append(back, Pt{9.5, 19.5})}
 	for _, line := range l[IconUndo] {
@@ -60,6 +64,9 @@ var icons = func() (l [IconCount][][]Pt) {
 	l[IconQR] = [][]Pt{box(3.5, 3.5, 6), box(14.5, 3.5, 6), box(3.5, 14.5, 6), {{14.5, 14.5}, {14.5, 17}}, {{17.5, 14.5}, {20.5, 14.5}}, {{20.5, 17.5}, {20.5, 20.5}}, {{14.5, 20.5}, {17, 20.5}}, {{17.5, 17.5}, {17.5, 17.5}}}
 	l[IconPlay] = [][]Pt{{{8, 5}, {19, 12}, {8, 19}, {8, 5}}}
 	l[IconGIF] = [][]Pt{append(append([]Pt{}, arc(6, 12, 4, -45, -315)...), Pt{8.8, 12.2}, Pt{6.4, 12.2}), {{13, 8}, {13, 16}}, {{21.5, 8}, {17, 8}, {17, 16}}, {{17, 12}, {20.5, 12}}}
+	l[IconPlate] = [][]Pt{append(append(append(append(arc(6.5, 6.5, 3, 180, 270), arc(17.5, 6.5, 3, 270, 360)...), arc(17.5, 17.5, 3, 0, 90)...), arc(6.5, 17.5, 3, 90, 180)...), Pt{3.5, 6.5}),
+		{{8.5, 8.5}, {15.5, 8.5}}, {{12, 8.5}, {12, 16}}}
+	l[IconCopy] = [][]Pt{{{9, 9}, {20, 9}, {20, 20}, {9, 20}, {9, 9}}, {{5.5, 15}, {4, 15}, {4, 4}, {15, 4}, {15, 5.5}}}
 	return
 }()
 

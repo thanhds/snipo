@@ -36,6 +36,8 @@ type app struct {
 	overlay *overlay
 	preview *preview
 	editors map[uintptr]*editor                                // các cửa sổ vẽ đang mở
+	styles  [draw.Text + 1]style                               // kiểu mũi tên và khung dùng lần gần nhất
+	plate   plate                                              // kiểu nền chữ dùng lần gần nhất
 	notify  func(title, text, link string)                     // bấm vào thông báo thì mở link
 	link    string                                             // thứ sẽ mở khi bấm vào thông báo gần nhất
 	out     chan picture                                       // ảnh chờ đưa vào clipboard và lưu file
@@ -88,9 +90,31 @@ func newApp() *app {
 }
 
 func (a *app) loop() {
-	var m [48]byte
+	var m struct {
+		hwnd   uintptr
+		msg    uint32
+		wp, lp uintptr
+		_      [5]uint32
+	}
 	for int32(user("GetMessageW", uintptr(unsafe.Pointer(&m)), 0, 0, 0)) > 0 {
+		e := a.editors[user("GetParent", m.hwnd)]
+		if e == nil || e.word == nil || e.word.edit != m.hwnd {
+			user("DispatchMessageW", uintptr(unsafe.Pointer(&m)))
+			continue
+		}
+		// Ô gõ chữ của cửa sổ vẽ: phím và con lăn đi thẳng tới nó, nên thứ gì của cửa sổ vẽ thì phải bắt ở đây.
+		if m.msg == wmWheel {
+			e.handle(e.hwnd, m.msg, m.wp, m.lp)
+			continue
+		}
+		if m.msg == wmKeyDown && e.typeKey(m.wp, int16(user("GetKeyState", vkControl)) < 0) {
+			continue
+		}
+		user("TranslateMessage", uintptr(unsafe.Pointer(&m)))
 		user("DispatchMessageW", uintptr(unsafe.Pointer(&m)))
+		if e.word != nil {
+			e.echo()
+		}
 	}
 }
 
@@ -131,7 +155,7 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 		}
 	case wmLeave:
 		for _, e := range a.editors {
-			if e.doc.Top() != e.kept {
+			if e.loose() {
 				a.notify("Có bản Snip mới", "Lưu hoặc đóng cửa sổ vẽ rồi mở lại snip.exe", "")
 				return busy, true
 			}

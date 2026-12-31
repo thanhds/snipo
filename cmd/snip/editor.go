@@ -33,6 +33,11 @@ type button struct {
 	tip  string
 	lit  func() bool // đang được chọn
 	do   func()
+	hide func() bool // nil là luôn hiện
+
+	sample func() draw.Op // có thì vẽ mẫu này thay cho icon
+	menu   draw.Tool      // khác 0: đây là một ô trong bảng chọn kiểu của công cụ đó
+	cell   image.Point    // cột và hàng trong bảng
 }
 
 type editor struct {
@@ -44,8 +49,12 @@ type editor struct {
 	live        *draw.Image // done cộng nét đang kéo; đây là thứ hiện ra
 	now         *draw.Op    // nét đang kéo
 	tool        draw.Tool
-	inks        [draw.Crop + 1]int // màu đang chọn của từng công cụ
+	inks        [draw.Text + 1]int // màu đang chọn của từng công cụ
 	width       float64            // nét bút
+	letter      float64            // cỡ chữ, theo điểm ảnh của ảnh
+	word        *typist            // chữ đang gõ dở
+	menu        draw.Tool          // bảng chọn kiểu đang mở; 0 là không có
+	copied      bool               // vừa chép xong: nút chép hiện dấu tích một lát
 	kept, saved uint64             // Doc.Top lúc chép hoặc lưu gần nhất; lúc lưu file gần nhất
 
 	back      *canvas
@@ -59,7 +68,7 @@ type editor struct {
 
 // edit mở cửa sổ vẽ cho ảnh p trên màn hình mon.
 func (a *app) edit(p picture, mon monitor) {
-	e := &editor{a: a, name: p.name, doc: draw.Doc{Base: p.img}, width: 3 * mon.scale, scale: mon.scale, hot: -1, held: -1, theme: look()}
+	e := &editor{a: a, name: p.name, doc: draw.Doc{Base: p.img}, width: 3 * mon.scale, letter: 22 * mon.scale, scale: mon.scale, hot: -1, held: -1, theme: look()}
 	e.inks[draw.Marker] = 1
 	if !p.save { // chưa có file nào: Ctrl+S phải lưu được cả khi chưa vẽ gì
 		e.saved = ^uint64(0)
@@ -70,17 +79,21 @@ func (a *app) edit(p picture, mon monitor) {
 		leave = "Chép rồi đóng (Enter)"
 	}
 	never := func() bool { return false }
-	for i, tip := range [...]string{"Bút (1)", "Mũi tên (2)", "Khung (3)", "Bút dạ (4)", "Che mờ (5)", "Cắt (6)"} {
+	for i, tip := range [...]string{"Bút (1)", "Mũi tên (2)", "Khung (3)", "Bút dạ (4)", "Che mờ (5)", "Cắt (6)", "Chữ (7), lăn chuột để đổi cỡ"} {
 		t := draw.Tool(i)
-		e.buttons = append(e.buttons, button{icon: draw.Icon(i), ink: -1, tip: tip, lit: func() bool { return e.tool == t }, do: func() { e.choose(t) }})
+		e.buttons = append(e.buttons, button{icon: draw.Icon(i), ink: -1, tip: tip, lit: func() bool { return e.tool == t }, do: func() { e.choose(t) }, sample: e.toolSample(t)})
 	}
 	for i, tip := range [...]string{"Đỏ", "Vàng", "Xanh lá", "Xanh dương"} {
-		e.buttons = append(e.buttons, button{gap: i == 0, ink: i, tip: tip, lit: func() bool { return e.tool < draw.Blur && e.inks[e.tool] == i }, do: func() { e.dip(i) }})
+		e.buttons = append(e.buttons, button{gap: i == 0, ink: i, tip: tip, lit: func() bool { return e.tool.Inked() && e.inks[e.tool] == i }, do: func() { e.dip(i) }})
 	}
+	e.buttons = append(e.buttons, e.styleButtons()...)
 	e.buttons = append(e.buttons,
 		button{gap: true, icon: draw.IconUndo, ink: -1, tip: "Hoàn tác (Ctrl+Z)", lit: never, do: func() { e.step(e.doc.Undo) }},
 		button{icon: draw.IconRedo, ink: -1, tip: "Làm lại (Ctrl+Y)", lit: never, do: func() { e.step(e.doc.Redo) }},
-		button{gap: true, icon: draw.IconDone, ink: -1, tip: leave, lit: never, do: e.finish})
+		button{gap: true, icon: draw.IconPlate, ink: -1, tip: "Nền chữ (Ctrl+B): không nền, nền màu, chữ màu trên nền trắng hoặc đen", lit: never, do: e.turnPlate,
+			hide: func() bool { return e.tool != draw.Text }},
+		button{gap: true, icon: draw.IconCopy, ink: -1, tip: "Chép (Ctrl+C)", lit: func() bool { return e.copied }, do: e.copyOut},
+		button{icon: draw.IconDone, ink: -1, tip: leave, lit: never, do: e.finish})
 
 	client := rect{0, 0, int32(max(p.img.W+e.px(32), e.arrange(0))), int32(p.img.H + e.px(barHeight+32))}
 	user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&client)), wsOverlapped, 0, 0, uintptr(mon.scale*96))
@@ -110,24 +123,38 @@ func (e *editor) dress() {
 
 func (e *editor) px(dip float64) int { return int(dip*e.scale + 0.5) }
 
-// arrange xếp các nút từ trái sang, riêng nút cuối sát mép phải của cửa sổ rộng w. Trả bề rộng nhỏ nhất đủ chỗ cho mọi nút.
+// arrange xếp các nút từ trái sang, riêng hai nút cuối sát mép phải của cửa sổ rộng w. Trả bề rộng nhỏ nhất đủ chỗ cho mọi nút.
 func (e *editor) arrange(w int) (least int) {
 	x, top, bottom := e.px(8), e.px(7), e.px(barHeight-7)
 	for i := range e.buttons {
 		b := &e.buttons[i]
+		if b.menu != 0 {
+			b.box = image.Rectangle{}
+			if at := e.menuBox().Min.Add(image.Pt(e.px(menuPad), e.px(menuPad))); b.menu == e.menu {
+				b.box = image.Rect(0, 0, e.px(menuCell-2), e.px(menuCell-2)).Add(at).Add(image.Pt(b.cell.X*e.px(menuCell), b.cell.Y*e.px(menuCell)))
+			}
+			continue
+		}
 		if b.gap {
 			x += e.px(14)
 		}
 		wide := bottom - top
 		if b.ink >= 0 {
 			wide = e.px(26)
+		} else if i < len(e.inks) && hasMenu(draw.Tool(i)) {
+			wide += e.px(chevron)
 		}
 		b.box = image.Rect(x, top, x+wide, bottom)
+		if b.hide != nil && b.hide() { // vẫn chừa chỗ, để lúc hiện ra không phải nới cửa sổ
+			b.box = image.Rectangle{}
+		}
 		x += wide + e.px(2)
 	}
 	least = x + e.px(20)
 	last := &e.buttons[len(e.buttons)-1]
 	last.box = image.Rect(max(w, least)-e.px(8+48), top, max(w, least)-e.px(8), bottom)
+	side := &e.buttons[len(e.buttons)-2]
+	side.box = side.box.Add(image.Pt(last.box.Min.X-e.px(6)-side.box.Max.X, 0))
 	return least
 }
 
@@ -168,18 +195,24 @@ func (e *editor) onScreen(r image.Rectangle) image.Rectangle {
 // ---- thao tác ----
 
 func (e *editor) choose(t draw.Tool) {
-	e.tool = t
-	e.redrawBar()
+	e.settle()
+	e.tool, e.menu = t, 0
+	e.layout()
 }
 
 // dip đổi màu cho công cụ đang cầm; đang cầm công cụ không có màu thì chuyển sang bút.
 func (e *editor) dip(ink int) {
-	if e.tool >= draw.Blur {
+	if !e.tool.Inked() {
 		e.tool = draw.Pen
 	}
 	e.inks[e.tool] = ink
+	if e.word != nil {
+		e.reshape()
+	}
 	e.redrawBar()
 }
+
+var shiftDown = func() bool { return int16(user("GetKeyState", vkShift)) < 0 }
 
 func freehand(t draw.Tool) bool { return t == draw.Pen || t == draw.Marker }
 
@@ -188,7 +221,8 @@ func (e *editor) press(p image.Point) {
 	if e.tool == draw.Marker {
 		w *= 6
 	}
-	e.now = &draw.Op{Tool: e.tool, Pts: []draw.Pt{e.toImage(p)}, Color: palette[e.inks[e.tool]], Width: w, Seed: rand.Uint64() | 1}
+	op := e.a.styled(draw.Op{Tool: e.tool, Pts: []draw.Pt{e.toImage(p)}, Color: palette[e.inks[e.tool]], Seed: rand.Uint64() | 1}, w)
+	e.now = &op
 	e.refresh(e.now.Reach())
 }
 
@@ -196,6 +230,9 @@ func (e *editor) drag(p image.Point) {
 	old, at := e.now.Reach(), e.toImage(p)
 	switch {
 	case !freehand(e.now.Tool):
+		if shiftDown() {
+			at = draw.Even(e.now.Tool, e.now.Pts[0], at)
+		}
 		e.now.Pts = []draw.Pt{e.now.Pts[0], at}
 	case e.now.Pts[len(e.now.Pts)-1] != at:
 		e.now.Pts = append(e.now.Pts, at)
@@ -239,6 +276,7 @@ func (e *editor) drop() {
 
 // step hoàn tác hoặc làm lại.
 func (e *editor) step(f func() bool) {
+	e.settle()
 	if e.now != nil || !f() {
 		return
 	}
@@ -251,6 +289,7 @@ func (e *editor) step(f func() bool) {
 // keep đưa phần ảnh đang thấy vào clipboard, ra file, hoặc cả hai, rồi gọi then. Chỉ khi ảnh thật sự tới nơi mới coi là đã
 // giữ, để lưu hỏng thì đóng cửa sổ vẫn còn được hỏi.
 func (e *editor) keep(copy, save bool, then func()) {
+	e.settle()
 	top := e.doc.Top()
 	e.a.out <- picture{img: e.done.Crop(e.doc.View()), name: e.name, copy: copy, save: save, done: func(copied, saved bool) {
 		if copied || saved {
@@ -264,10 +303,22 @@ func (e *editor) keep(copy, save bool, then func()) {
 	}}
 }
 
+// copyOut chỉ chép, cửa sổ vẫn mở để vẽ tiếp.
+func (e *editor) copyOut() {
+	e.keep(true, false, func() {
+		if e.back != nil && e.doc.Top() == e.kept { // chép hỏng thì đã có thông báo
+			e.copied = true
+			user("SetTimer", e.hwnd, 2, 1500, 0)
+			e.redrawBar()
+		}
+	})
+}
+
 func (e *editor) changed() bool { return e.doc.Top() != e.saved }
 
 // finish ẩn cửa sổ ngay cho nhanh, nhưng chỉ đóng hẳn khi ảnh đã tới nơi; không tới được đâu thì hiện lại.
 func (e *editor) finish() {
+	e.settle()
 	hide(e.hwnd)
 	e.keep(true, autosave() && e.changed(), func() {
 		if e.doc.Top() == e.kept {
@@ -279,6 +330,7 @@ func (e *editor) finish() {
 }
 
 func (e *editor) close() {
+	e.settle()
 	if e.doc.Top() == e.kept || confirm(e.hwnd, "Bỏ các nét vừa vẽ?") {
 		user("DestroyWindow", e.hwnd)
 	}
@@ -290,19 +342,23 @@ func (e *editor) key(vk uintptr, ctrl, shift bool) {
 		e.step(e.doc.Undo)
 	case ctrl && (vk == 'Y' || vk == 'Z'):
 		e.step(e.doc.Redo)
+	case ctrl && vk == 'B' && e.tool == draw.Text:
+		e.turnPlate()
 	case ctrl && vk == 'C':
-		e.keep(true, false, func() {})
+		e.copyOut()
 	case ctrl && vk == 'S':
-		if e.changed() { // không có gì mới thì file đã nằm sẵn đó
+		if e.settle(); e.changed() { // không có gì mới thì file đã nằm sẵn đó
 			e.keep(false, true, func() {})
 		}
 	case ctrl:
-	case vk >= '1' && vk <= '6':
+	case vk >= '1' && vk <= '7':
 		e.choose(draw.Tool(vk - '1'))
 	case vk == vkReturn:
 		e.finish()
 	case vk == vkEscape && e.now != nil:
 		e.drop()
+	case vk == vkEscape && e.menu != 0:
+		e.closeMenu()
 	case vk == vkEscape:
 		e.close()
 	}
@@ -321,7 +377,11 @@ func (e *editor) retitle() {
 
 func (e *editor) redraw(r image.Rectangle) { invalidate(e.hwnd, r) }
 
-func (e *editor) redrawBar() { e.redraw(image.Rect(0, 0, e.back.W, e.px(barHeight))) }
+// redrawBar vẽ lại thanh công cụ và bảng chọn đang mở.
+func (e *editor) redrawBar() {
+	e.redraw(image.Rect(0, 0, e.back.W, e.px(barHeight)))
+	e.redraw(e.menuBox())
+}
 
 // refresh dựng lại phần r của ảnh đang hiện từ các nét đã chốt và nét đang kéo.
 func (e *editor) refresh(r image.Rectangle) {
@@ -332,6 +392,9 @@ func (e *editor) refresh(r image.Rectangle) {
 	}
 	if e.now != nil && e.now.Tool < draw.Blur {
 		e.now.Draw(e.live, r)
+	}
+	if e.word != nil {
+		e.word.op.Draw(e.live, r)
 	}
 	if e.tool == draw.Crop { // lúc cắt thì cả phần ngoài khung cũng đổi độ sáng
 		r = e.doc.View()
@@ -356,12 +419,23 @@ func (e *editor) compose(r image.Rectangle) {
 		}
 		outline(b, box, e.px(1.5), accent, r)
 	}
-	bar := image.Rect(0, 0, b.W, e.px(barHeight)).Intersect(r)
-	if bar.Empty() {
-		return
+	if e.word != nil {
+		e.drawWord(r)
 	}
-	b.Fill(bar, 0, s.bar, 1, bar)
+	whole, menu := image.Rect(0, 0, b.W, e.px(barHeight)).Intersect(r), e.menuBox()
+	b.Fill(whole, 0, s.bar, 1, whole)
+	if menu = menu.Intersect(r); !menu.Empty() {
+		b.Fill(e.menuBox(), 8*e.scale, s.bar, 1, menu)
+		frame(b, e.menuBox(), 8*e.scale, e.scale, s.edge)
+	}
 	for i, t := range e.buttons {
+		bar := whole
+		if t.menu != 0 {
+			bar = menu
+		}
+		if !t.box.Overlaps(bar) {
+			continue
+		}
 		tint, side, mid := s.icon, 20*e.scale, draw.Pt{X: float64(t.box.Min.X+t.box.Max.X) / 2, Y: float64(t.box.Min.Y+t.box.Max.Y) / 2}
 		dot := func(d float64, c uint32) { b.Stroke([]draw.Pt{mid}, d*e.scale, c, 1, bar) }
 		switch {
@@ -380,13 +454,33 @@ func (e *editor) compose(r image.Rectangle) {
 			if i == e.hot {
 				b.Fill(t.box, 7*e.scale, s.veil, 0.25, bar)
 			}
+		case t.icon == draw.IconPlate && e.a.plate != bare: // nút là mẫu thu nhỏ của chữ sẽ ra
+			ink, paper := e.colours()
+			r := int(11 * e.scale)
+			m := image.Pt(int(mid.X), int(mid.Y))
+			b.Fill(image.Rectangle{Min: m.Sub(image.Pt(r, r)), Max: m.Add(image.Pt(r, r))}, 5*e.scale, paper, 1, bar)
+			b.Icon(draw.IconType, mid.X-7*e.scale, mid.Y-7*e.scale, 14*e.scale, 1.6*e.scale, ink, bar)
+			continue
 		case t.lit():
 			tint = s.accent
 			b.Fill(t.box, 7*e.scale, s.accent, 0.16, bar)
 		case i == e.hot:
 			b.Fill(t.box, 7*e.scale, s.veil, 0.08, bar)
 		}
-		b.Icon(t.icon, mid.X-side/2, mid.Y-side/2, side, 1.6*e.scale, tint, bar)
+		if t.sample != nil {
+			if t.menu == 0 { // nút trên thanh: mẫu nằm bên trái, dấu mở bảng bên phải
+				x, y := float64(t.box.Max.X)-11*e.scale, mid.Y
+				mid.X -= chevron / 2 * e.scale
+				b.Stroke([]draw.Pt{{X: x - 3*e.scale, Y: y - 1.5*e.scale}, {X: x, Y: y + 1.5*e.scale}, {X: x + 3*e.scale, Y: y - 1.5*e.scale}}, 1.4*e.scale, tint, 1, bar)
+			}
+			e.drawSample(t.sample(), mid, tint, bar)
+			continue
+		}
+		icon := t.icon
+		if icon == draw.IconCopy && e.copied {
+			icon = draw.IconDone
+		}
+		b.Icon(icon, mid.X-side/2, mid.Y-side/2, side, 1.6*e.scale, tint, bar)
 	}
 }
 
@@ -448,7 +542,7 @@ func (e *editor) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool
 	at := pointOf(lp)
 	switch msg {
 	case 0x24: // WM_GETMINMAXINFO: không cho thu nhỏ hơn thanh công cụ
-		least := rect{0, 0, int32(e.arrange(0)), int32(e.px(barHeight + 80))}
+		least := rect{0, 0, int32(e.arrange(0)), int32(e.px(barHeight + menuTall + 12))}
 		user("AdjustWindowRectExForDpi", uintptr(unsafe.Pointer(&least)), wsOverlapped, 0, 0, uintptr(e.scale*96))
 		*(*[2]int32)(ptr(lp + 24)) = [2]int32{least.r - least.l, least.b - least.t}
 	case wmSize:
@@ -485,21 +579,36 @@ func (e *editor) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool
 		var p struct{ x, y int32 }
 		user("GetCursorPos", uintptr(unsafe.Pointer(&p)))
 		user("ScreenToClient", hwnd, uintptr(unsafe.Pointer(&p)))
-		if int(p.y) < e.px(barHeight) {
+		if int(p.y) < e.px(barHeight) || image.Pt(int(p.x), int(p.y)).In(e.menuBox()) {
 			setCursor(arrowCursor)
+		} else if e.word != nil && image.Pt(int(p.x), int(p.y)).In(e.wordBox()) {
+			setCursor(moveCursor)
+		} else if e.tool == draw.Text {
+			user("SetCursor", e.a.overlay.pointers[read])
 		} else {
 			setCursor(crossCursor)
 		}
 		return 1, true
 	case wmLDown:
 		user("SetCapture", hwnd)
-		if at.Y < e.px(barHeight) {
+		if at.Y < e.px(barHeight) || at.In(e.menuBox()) {
 			e.held = e.hit(at)
+			break
+		}
+		e.closeMenu() // bấm ra ảnh thì vẽ luôn, không phải bấm thêm lần nữa
+		if e.word != nil {
+			if !e.take(at) { // bấm ra ngoài là gõ xong
+				e.settle()
+			}
+		} else if e.tool == draw.Text {
+			e.write(at)
 		} else {
 			e.press(at)
 		}
 	case wmMouseMove:
 		switch {
+		case e.word != nil && e.word.grip != nil:
+			e.carry(at)
 		case e.now == nil:
 			if e.hot < 0 {
 				trackLeave(hwnd)
@@ -518,13 +627,43 @@ func (e *editor) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool
 		if e.now != nil {
 			e.release()
 		}
+		if e.word != nil && e.word.grip != nil {
+			e.let(at)
+		}
 		user("ReleaseCapture")
 		if held >= 0 && held == e.hit(at) {
-			e.buttons[held].do()
+			k := e.buttons[held]
+			if t := draw.Tool(held); held < len(e.inks) && hasMenu(t) && (at.X >= k.box.Max.X-e.px(chevron+4) || e.tool == t) {
+				e.openMenu(t)
+			} else {
+				k.do()
+			}
 		}
 	case wmCaptureLost:
 		if e.now != nil { // app khác giành chuột giữa chừng
 			e.drop()
+		}
+		if e.word != nil {
+			e.word.grip = nil
+		}
+	case wmWheel:
+		if e.word != nil {
+			e.resize(float64(int16(wp>>16)) / 120) // bàn di chuột gửi từng phần nhỏ của một nấc
+		}
+	case wmTimer:
+		if wp == 2 {
+			user("KillTimer", hwnd, 2)
+			e.copied = false
+			e.redrawBar()
+			return 0, true
+		}
+		if e.word != nil {
+			e.word.off = !e.word.off
+			e.redraw(e.wordBox())
+		}
+	case 0x07: // WM_SETFOCUS: quay lại từ cửa sổ khác thì gõ tiếp được ngay
+		if e.word != nil {
+			user("SetFocus", e.word.edit)
 		}
 	case wmKeyDown:
 		pressed := func(vk uintptr) bool { return int16(user("GetKeyState", vk)) < 0 }
@@ -533,6 +672,10 @@ func (e *editor) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool
 		e.close()
 	case wmDestroy:
 		delete(e.a.editors, hwnd)
+		if e.word != nil {
+			gdi("DeleteObject", e.word.font)
+			e.word = nil
+		}
 		e.back.close()
 		e.back = nil
 		go debug.FreeOSMemory()

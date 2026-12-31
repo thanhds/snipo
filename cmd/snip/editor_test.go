@@ -215,6 +215,10 @@ func TestPreview(t *testing.T) {
 	if work := monitorAt(image.Pt(10, 10)).work; !at.image().In(work) || work.Max.X-int(at.r) > 40 || work.Max.Y-int(at.b) > 40 {
 		t.Errorf("phải nằm gọn ở góc dưới phải %v, đang ở %v", work, at.image())
 	}
+	k := monitorAt(image.Pt(10, 10)).scale
+	if w := float64(at.r-at.l) / k; w < thumbWide-1 || w > thumbWide+1 { // vùng chụp 891x491: bề ngang chạm mức lớn nhất trước
+		t.Errorf("ảnh thu nhỏ rộng %.0f, muốn %d", w, thumbWide)
+	}
 	if user("GetForegroundWindow") == h {
 		t.Error("ảnh thu nhỏ không được lấy focus của app đang dùng")
 	}
@@ -262,6 +266,49 @@ func TestEditorSurvivesFailedSave(t *testing.T) {
 	files := len(b.files())
 	b.ui(func() { e.key(vkReturn, false, false) })
 	waitFor(t, "lưu được rồi thì đóng", func() bool { return find(classEditor) == 0 && len(b.files()) == files+1 })
+}
+
+// Nút chép: ảnh cùng nét vẽ vào clipboard, không sinh file, cửa sổ vẫn mở; chép xong nút báo một lát. Chép hỏng thì không báo xong.
+func TestEditorCopyButton(t *testing.T) {
+	if !onDesktop(t) {
+		return
+	}
+	b := newBench(t)
+	e := b.edit(image.Rect(40, 30, 440, 330))
+	b.sweep(e, image.Pt(50, 40), image.Pt(200, 160))
+	click := func() {
+		b.ui(func() {
+			k, last := e.buttons[len(e.buttons)-2], e.buttons[len(e.buttons)-1]
+			if k.icon != draw.IconCopy || k.box.Overlaps(last.box) || last.box.Max.X > e.back.W || k.box.Min.X < e.buttons[len(e.buttons)-3].box.Max.X {
+				t.Errorf("nút chép nằm sai chỗ: %v, nút xong %v", k.box, last.box)
+			}
+			p := k.box.Min.Add(k.box.Max).Div(2)
+			lp := uintptr(uint16(p.X)) | uintptr(uint16(p.Y))<<16
+			user("SendMessageW", e.hwnd, wmLDown, 1, lp)
+			user("SendMessageW", e.hwnd, wmLUp, 0, lp)
+		})
+	}
+	good, notes := setClipboard, make(chan string, 9)
+	b.ui(func() { b.a.notify = func(title, _, _ string) { notes <- title } })
+	setClipboard = func(_, _ []byte) error { return errClipboard }
+	click()
+	next(t, notes)
+	b.ui(func() {
+		if e.copied || !e.loose() {
+			t.Error("chép hỏng mà báo xong")
+		}
+	})
+	setClipboard = good
+	click()
+	copied := func() (ok bool) { b.ui(func() { ok = e.copied }); return }
+	waitFor(t, "nút báo đã chép", copied)
+	if b.clips() != 2 || len(b.files()) != 1 || !shown(classEditor) {
+		t.Errorf("%d ảnh trong clipboard, %d file", b.clips(), len(b.files()))
+	}
+	if m := decode(t, b.clip[1]); inked(e, m, m.Bounds()) == 0 {
+		t.Error("ảnh chép ra không có nét vẽ")
+	}
+	waitFor(t, "nút trở lại như cũ", func() bool { return !copied() })
 }
 
 // Bấm vào thông báo thì mở đúng trang mà thông báo nói tới.

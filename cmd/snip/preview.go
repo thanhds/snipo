@@ -17,6 +17,9 @@ var previewFor = 4 * time.Second
 
 const filmFor = 10 * time.Second // quay xong còn phải nghĩ xem có xuất GIF không
 
+// Cỡ lớn nhất của ảnh thu nhỏ. Rộng bằng thông báo của Windows, tức là bằng khung xem lại của Snipping Tool.
+const thumbWide, thumbTall = 364, 228
+
 type half int
 
 const (
@@ -61,7 +64,7 @@ func (p *preview) show(pic picture, mon monitor) {
 		return
 	}
 	p.pic, p.mon = pic, mon
-	size := fit(pic.img.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
+	size := fit(pic.img.Bounds().Size(), image.Rect(0, 0, p.px(thumbWide), p.px(thumbTall))).Size()
 	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), stay) // ảnh bé xíu vẫn phải đủ to để bấm trúng
 }
 
@@ -69,7 +72,7 @@ func (p *preview) show(pic picture, mon monitor) {
 func (p *preview) showFilm(f reel, shot *draw.Image, mon monitor) {
 	p.hide()
 	p.film, p.pic, p.mon = f, picture{img: shot}, mon
-	size := fit(shot.Bounds().Size(), image.Rect(0, 0, p.px(240), p.px(150))).Size()
+	size := fit(shot.Bounds().Size(), image.Rect(0, 0, p.px(thumbWide), p.px(thumbTall))).Size()
 	p.open(image.Pt(max(size.X, p.px(112)), max(size.Y, p.px(64))), filmFor)
 }
 
@@ -142,7 +145,7 @@ func (p *preview) paint() {
 		b.Scale(fit(p.pic.img.Bounds().Size(), all), p.pic.img, p.pic.img.Bounds(), all)
 		if p.at != outside {
 			b.Fill(all, 0, 0, 0.6, all)
-			side := 26 * p.mon.scale
+			side := 32 * p.mon.scale
 			icons := [...]draw.Icon{draw.IconPen, draw.IconText}
 			if p.film.path != "" {
 				icons = [...]draw.Icon{draw.IconPlay, draw.IconGIF}
