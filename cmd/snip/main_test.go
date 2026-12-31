@@ -189,7 +189,8 @@ func TestForwardReachesPreviousApp(t *testing.T) {
 		windows.NewLazySystemDLL("advapi32.dll").NewProc("RegDeleteTreeW").Call(uintptr(registry.CURRENT_USER), uintptr(unsafe.Pointer(utf16(`Software\Classes\`+class))))
 	})
 	setValue(`Classes\`+class, "URL Protocol", "")
-	setValue(`Classes\`+class+`\shell\open\command`, "", `"`+os.Args[0]+`" -test.run=^`+t.Name()+`$ "%1"`)
+	// exe test là app console: mở thẳng thì Windows Terminal bật cửa sổ lên màn hình người đang dùng máy.
+	setValue(`Classes\`+class+`\shell\open\command`, "", `conhost.exe --headless "`+os.Args[0]+`" -test.run=^`+t.Name()+`$ "%1"`)
 	os.Setenv("SNIP_TEST_ROLE", "target")
 	forwardTo(class, link)
 	waitFor(t, "app kia nhận link", func() bool { b, _ := os.ReadFile(got); return string(b) == link })
