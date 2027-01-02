@@ -117,11 +117,11 @@ func newSettings() *settings {
 	s := &settings{dpi: mon.scale, scale: mon.scale, theme: look(), calls: make(chan func(), 16)}
 	s.ears = keyProc(s.hear)
 	s.back, _ = newCanvas(1, 1)
-	s.hwnd = newWindow(classSettings, "Cài đặt Snip", 0, settingsStyle, image.Rectangle{Min: mon.work.Min, Max: mon.work.Min.Add(image.Pt(1, 1))}, s.handle)
+	s.hwnd = newWindow(classSettings, tr("Cài đặt Snip", "Snip settings"), 0, settingsStyle, image.Rectangle{Min: mon.work.Min, Max: mon.work.Min.Add(image.Pt(1, 1))}, s.handle)
 	s.edit = user("CreateWindowExW", 0, uintptr(unsafe.Pointer(utf16("EDIT"))), uintptr(unsafe.Pointer(utf16(pattern()))),
 		0x50000080 /*CHILD | VISIBLE | AUTOHSCROLL*/, 0, 0, 1, 1, s.hwnd, 1, instance(), 0)
 	user("SendMessageW", s.edit, 0xC5 /*LIMITTEXT*/, 200, 0)
-	user("SendMessageW", s.edit, 0x1501 /*SETCUEBANNER*/, 1, uintptr(unsafe.Pointer(utf16(defaultPattern))))
+	user("SendMessageW", s.edit, 0x1501 /*SETCUEBANNER*/, 1, uintptr(unsafe.Pointer(utf16(stock()))))
 	s.dress()
 	size := windowRect(s.hwnd).image().Size()
 	at := mon.work.Min.Add(mon.work.Size().Sub(size).Div(2))
@@ -160,7 +160,7 @@ func (s *settings) px(dip float64) int { return int(dip*s.scale + 0.5) }
 func (s *settings) set(name, v string) {
 	text := "" // lời báo cũ hết thời
 	if err := setValue("Snip", name, v); err != nil {
-		text = "Chưa nhớ được lựa chọn này: " + err.Error()
+		text = tr("Chưa nhớ được lựa chọn này: ", "Couldn't save this setting: ") + err.Error()
 	}
 	s.say(name, text, "", false)
 }
@@ -180,6 +180,16 @@ func (s *settings) wear(theme string) {
 	s.set("Theme", theme)
 	s.dress()
 	tell()
+}
+
+// speak đổi ngôn ngữ của cả trang. Menu và thông báo của app chính tự đọc lựa chọn này mỗi lần hiện.
+func (s *settings) speak(language string) {
+	s.set("Language", language)
+	user("SetWindowTextW", s.hwnd, uintptr(unsafe.Pointer(utf16(tr("Cài đặt Snip", "Snip settings")))))
+	user("SendMessageW", s.edit, 0x1501 /*SETCUEBANNER*/, 1, uintptr(unsafe.Pointer(utf16(stock()))))
+	if value("Snip", "Name") == "" { // mẫu tự đặt thì để nguyên, tên ký hiệu tiếng nào cũng dùng được
+		user("SetWindowTextW", s.edit, uintptr(unsafe.Pointer(utf16(stock()))))
+	}
 }
 
 // ---- phím tắt ----
@@ -230,7 +240,7 @@ func (s *settings) assign(name string, c chord) {
 			v = "" // đừng ghim phím mặc định
 		}
 		if k.name != name && c.vk != 0 && c == mode(m).key() {
-			why = v + " đang là phím " + k.does + "."
+			why = v + tr(" đang là phím ", " is already used to ") + k.does.String() + "."
 		}
 	}
 	free := true
@@ -251,7 +261,7 @@ func (s *settings) assign(name string, c chord) {
 	s.set(name, v)
 	tell()
 	if !free {
-		s.say(name, "Windows hoặc app khác đang dùng phím này. Từ giờ Snip nhận thay.", "", true)
+		s.say(name, tr("Windows hoặc app khác đang dùng phím này. Từ giờ Snip nhận thay.", "Windows or another app uses this shortcut. Snip takes it over from now on."), "", true)
 	}
 }
 
@@ -283,14 +293,14 @@ func (s *settings) move() {
 		err := within(func() error { return tryFolder(dir) })
 		s.run(func() {
 			if err != nil {
-				_, text, link := saveTrouble("ảnh", err)
+				_, text, link := saveTrouble("", err)
 				if e := (*fs.PathError)(nil); link == "" && errors.As(err, &e) {
 					text = e.Err.Error()
 				}
 				if link != "" {
-					text = "Defender chặn. Cho phép snip.exe rồi chọn lại."
+					text = tr("Defender chặn. Cho phép snip.exe rồi chọn lại.", "Blocked by Defender. Allow snip.exe, then choose again.")
 				}
-				s.say("Folder", "Chưa dùng được "+dir+": "+text, link, false)
+				s.say("Folder", tr("Chưa dùng được ", "Can't use ")+dir+": "+text, link, false)
 				return
 			}
 			if home, _ := saveDir(); strings.EqualFold(home, dir) {
@@ -359,37 +369,42 @@ func (s *settings) arrange() int {
 			s.labels = append(s.labels, label{box: box, text: s.trouble, tint: tint, px: px(13), wrap: true})
 			if y = box.Max.Y; s.cure != "" {
 				y += px(8)
-				buttons(control{id: "cure", text: "Mở Defender", do: func() { go open(s.cure) }})
+				buttons(control{id: "cure", text: tr("Mở Defender", "Open Defender"), do: func() { go open(s.cure) }})
 				y += px(32)
 			}
 		}
 		y += px(gap)
 	}
 
-	row("Giao diện")
-	options("theme", choice, s.wear, [2]string{"", "Theo Windows"}, [2]string{"light", "Sáng"}, [2]string{"dark", "Tối"})
-	next("Theme", 28)
+	row(tr("Giao diện", "Theme"))
+	options("theme", choice, s.wear, [2]string{"", tr("Theo Windows", "Match Windows")}, [2]string{"light", tr("Sáng", "Light")}, [2]string{"dark", tr("Tối", "Dark")})
+	next("Theme", 14)
+
+	row(tr("Ngôn ngữ", "Language"))
+	options("language", language, s.speak, [2]string{"vi", "Tiếng Việt"}, [2]string{"en", "English"}) // ai lỡ chọn nhầm vẫn nhận ra tiếng của mình
+	next("Language", 28)
 
 	for m, k := range tasks {
-		row("Phím " + k.does)
+		does := k.does.String()
+		row(tr("Phím "+does, strings.ToUpper(does[:1])+does[1:]+" shortcut"))
 		now, box := mode(m).key(), image.Rect(left, y, left+px(220), y+px(32))
 		s.controls = append(s.controls, control{id: k.name, kind: keybox, box: box, on: func() bool { return false }, do: func() { s.listen(k.name) }})
 		text, tint := now.String(), t.text
 		if now.vk == 0 {
-			text, tint = "Tắt", t.dim
+			text, tint = tr("Tắt", "Off"), t.dim
 		}
 		if s.asking == k.name {
-			text, tint = "Bấm phím mới…", t.dim
-			buttons(control{id: k.name + ":off", text: "Tắt", do: func() { s.assign(k.name, chord{}) }})
+			text, tint = tr("Bấm phím mới…", "Press new keys…"), t.dim
+			buttons(control{id: k.name + ":off", text: tr("Tắt", "Off"), do: func() { s.assign(k.name, chord{}) }})
 		} else if now != k.std {
-			buttons(control{id: k.name + ":default", text: "Mặc định", do: func() { s.assign(k.name, k.std) }})
+			buttons(control{id: k.name + ":default", text: tr("Mặc định", "Default"), do: func() { s.assign(k.name, k.std) }})
 		}
 		s.labels = append(s.labels, label{box: image.Rect(box.Min.X+px(10), y, box.Max.X-px(6), box.Max.Y), text: text, tint: tint, px: px(14)})
 		next(k.name, 8)
 	}
 	y += px(20)
 
-	row("Tự lưu ảnh")
+	row(tr("Tự lưu ảnh", "Save images"))
 	flip("save", autosave, func() {
 		if autosave() {
 			s.set("Save", "off")
@@ -399,30 +414,31 @@ func (s *settings) arrange() int {
 	})
 	next("Save", 14)
 
-	row("Nơi lưu")
-	list := []control{{id: "folder", text: "Chọn…", do: s.move}}
+	row(tr("Nơi lưu", "Save to"))
+	list := []control{{id: "folder", text: tr("Chọn…", "Choose…"), do: s.move}}
 	if value("Snip", "Folder") != "" {
-		list = append(list, control{id: "folder:default", text: "Mặc định", do: func() { s.set("Folder", "") }})
+		list = append(list, control{id: "folder:default", text: tr("Mặc định", "Default"), do: func() { s.set("Folder", "") }})
 	}
 	dir, _ := shelf()
 	s.labels = append(s.labels, label{box: image.Rect(left, y, buttons(list...)-px(6), y+px(32)), text: dir, tint: t.dim, px: px(14), how: linePath})
 	next("Folder", 14)
 
-	row("Tên file")
+	row(tr("Tên file", "File name"))
 	s.controls = append(s.controls, control{id: "name", kind: field, box: image.Rect(left, y, right, y+px(32)), on: func() bool { return false }, do: func() {}})
 	next("Name", 8)
 	x := left
 	for _, m := range marks {
-		w := wide(m.name) + px(18)
-		s.controls = append(s.controls, control{id: "mark:" + m.name, text: m.name, kind: mark, box: image.Rect(x, y, x+w, y+px(26)),
-			on: func() bool { return false }, do: func() { s.insert(m.name) }})
+		name := tr(m.vi, m.en)
+		w := wide(name) + px(18)
+		s.controls = append(s.controls, control{id: "mark:" + m.vi, text: name, kind: mark, box: image.Rect(x, y, x+w, y+px(26)),
+			on: func() bool { return false }, do: func() { s.insert(name) }})
 		x += w + px(6)
 	}
 	y += px(26 + 8)
 	s.labels = append(s.labels, label{box: image.Rect(left, y, right, y+px(18)), text: s.sample(), tint: t.dim, px: px(13)})
 	y += px(18 + 28)
 
-	row("Ảnh thu nhỏ")
+	row(tr("Ảnh thu nhỏ", "Thumbnail"))
 	options("thumb", func() string {
 		switch linger() {
 		case 0:
@@ -431,26 +447,26 @@ func (s *settings) arrange() int {
 			return "10"
 		}
 		return ""
-	}, func(v string) { s.set("Thumbnail", v) }, [2]string{"", "4 giây"}, [2]string{"10", "10 giây"}, [2]string{"off", "Không hiện"})
+	}, func(v string) { s.set("Thumbnail", v) }, [2]string{"", tr("4 giây", "4 seconds")}, [2]string{"10", tr("10 giây", "10 seconds")}, [2]string{"off", tr("Không hiện", "Hide")})
 	next("Thumbnail", 14)
 
-	row("Chạy cùng Windows")
+	row(tr("Chạy cùng Windows", "Start with Windows"))
 	flip("startup", autostart, func() {
 		text := ""
 		exe, _ := os.Executable()
 		if err := setAutostart(!autostart(), exe); err != nil {
-			text = "Chưa đổi được: " + err.Error()
+			text = tr("Chưa đổi được: ", "Couldn't change this: ") + err.Error()
 		}
 		s.say("startup", text, "", false)
 	})
 	next("startup", 14)
 
-	row("App chụp mặc định")
-	now := "Chưa phải Snip"
+	row(tr("App chụp mặc định", "Default app"))
+	now := tr("Chưa phải Snip", "Not Snip")
 	if linkHandler() == progID {
 		now = "Snip"
 	}
-	end := buttons(control{id: "standard", text: "Đổi…", do: func() { go chooseDefault() }})
+	end := buttons(control{id: "standard", text: tr("Đổi…", "Change…"), do: func() { go chooseDefault() }})
 	s.labels = append(s.labels, label{box: image.Rect(left, y, end-px(6), y+px(32)), text: now, tint: t.dim, px: px(14)})
 	return y + px(32+22)
 }
@@ -660,7 +676,7 @@ func (s *settings) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bo
 		switch wp >> 16 {
 		case 0x300: // EN_CHANGE
 			p := s.typed()
-			if strings.TrimSpace(p) == "" || p == defaultPattern {
+			if strings.TrimSpace(p) == "" || p == defaultPattern || p == defaultPatternEN {
 				p = ""
 			}
 			s.set("Name", p)

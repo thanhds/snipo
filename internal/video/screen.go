@@ -9,6 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"snip/internal/com"
+	"snip/internal/lang"
 )
 
 // Screen theo dõi một phần màn hình bằng Desktop Duplication: Windows chỉ đưa hình khi có gì đó đổi, và card hình tự chép lấy, nên
@@ -28,8 +29,8 @@ var (
 	idOutput1 = com.ID("{00CDDEA8-939B-4B83-A340-A685226666CC}")
 	idTexture = com.ID("{6F15AAF2-D208-4E89-9AB4-489535D34F9C}")
 
-	errOffscreen = errors.New("vùng cần quay không nằm trọn trong một màn hình")
-	errTurned    = errors.New("màn hình đang xoay")
+	errOffscreen = lang.Err("vùng cần quay không nằm trọn trong một màn hình", "the area isn't within one screen")
+	errTurned    = lang.Err("màn hình đang xoay", "the screen is rotated")
 )
 
 const errNoChange = com.Error(0x887A0027) // DXGI_ERROR_WAIT_TIMEOUT

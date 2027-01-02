@@ -169,6 +169,7 @@ Trang này là một tiến trình riêng, `snip.exe --settings`, vì hai lẽ:
 ## Quyết định nhỏ (của người viết)
 
 - Không có chữ trên lớp phủ, ảnh thu nhỏ và thanh công cụ; giải thích nằm ở tooltip.
+- Tiếng Việt và tiếng Anh. Hai bản của một câu viết cạnh nhau tại chỗ dùng, `tr("Chụp", "Capture")`, không có bảng dịch riêng; thiếu bản tiếng Anh thì `internal/lang` báo lỗi test. Chưa chọn thì dùng tiếng Việt khi Windows hiện tiếng Việt hoặc định dạng vùng là Việt Nam. Nhật ký luôn bằng tiếng Việt. Cửa sổ vẽ đang mở giữ ngôn ngữ cũ tới khi mở lại.
 - Giao diện sáng hay tối theo Windows, hoặc theo lựa chọn trong trang cài đặt (`theme.go`). Mọi cặp chữ và nền có test độ tương phản theo WCAG. Lớp phủ không có giao diện: nó chỉ làm tối thứ đang có trên màn hình.
 - Nhật ký ở `%LOCALAPPDATA%\snip\snip.log` ghi mỗi lần chụp đi đường nào và mất bao nhiêu mili giây, để lần sau thấy chậm thì có số mà xem.
 

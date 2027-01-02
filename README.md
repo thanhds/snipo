@@ -21,8 +21,7 @@ Draw and type on a capture, then change the theme, shortcuts and file names:
 - **Screen recording:** MP4, with one-click GIF export.
 - **Quick markup:** pen, arrows, shapes, text, highlighter, blur, crop.
 - **Your own shortcuts:** change or turn off any of them.
-
-The interface is in Vietnamese only.
+- **Two languages:** English and Vietnamese. Snip follows Windows until you pick one in Settings.
 
 ## Compared with Snipping Tool
 
@@ -44,7 +43,7 @@ Measured on one Windows 11 laptop (Ryzen 7 4800HS, 24 GB RAM, two 1080p screens)
 | `Win+Shift+X` | Copy the text or QR content of an area |
 | `Win+Shift+R` | Start or stop recording; saved to `Videos\Screen Recordings` |
 
-To change or turn off a shortcut, right-click the tray icon, open `Cài đặt…` (Settings), click its box and press the new keys. A key you drop goes back to Windows. Keys of your own only work while Snip is running.
+To change or turn off a shortcut, right-click the tray icon, open `Settings…`, click its box and press the new keys. A key you drop goes back to Windows. Keys of your own only work while Snip is running.
 
 To pick an area: drag, or click the outlined zone. Scroll to grow or shrink the zone, click a title bar for the whole window, `Enter` for the whole screen, `Esc` to cancel.
 
@@ -55,13 +54,13 @@ Recordings have no sound and cover one monitor. GIFs are limited to the first mi
 ## Install
 
 1. Download `snip.exe` to a permanent folder and run it. It isn't code-signed, so Windows may warn you: choose `More info`, then `Run anyway`. It starts with Windows from then on.
-2. Optional: right-click the tray icon, open `Cài đặt…` (Settings), click `Đổi…` next to `App chụp mặc định` and pick Snip for `MS-SCREENCLIP`. This is a fallback for when an admin window has focus or Snip isn't running.
+2. Optional: right-click the tray icon, open `Settings…`, click `Change…` next to `Default app` and pick Snip for `MS-SCREENCLIP`. This is a fallback for when an admin window has focus or Snip isn't running.
 
-Theme, shortcuts, save folder, file name pattern and startup are in the same settings page.
+Theme, language, shortcuts, save folder, file name pattern and startup are in the same settings page.
 
 **Defender blocks saving?** Controlled folder access is on. Click the notification, allow `snip.exe`, then restart Snip.
 
-**Update:** quit Snip from the tray (`Thoát`), replace the exe and run it again.
+**Update:** quit Snip from the tray, replace the exe and run it again.
 
 ## Development
 

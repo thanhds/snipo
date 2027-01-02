@@ -20,6 +20,7 @@ import (
 	"unsafe"
 
 	"snip/internal/draw"
+	"snip/internal/lang"
 )
 
 const (
@@ -58,7 +59,7 @@ func hire(args ...string) (*crew, error) {
 // dismiss cắt đường gửi lệnh: đang quay thì dừng và lưu lại, chưa có việc thì nghỉ luôn.
 func (c *crew) dismiss() { c.in.Close() }
 
-var errCrash = errors.New("tiến trình quay bị sập")
+var errCrash = lang.Err("tiến trình quay bị sập", "the recording process crashed")
 
 // listen nghe tin tới khi tiến trình phụ xong việc, trả tin cuối.
 func (c *crew) listen(each func(news)) (news, error) {
@@ -148,7 +149,7 @@ func (a *app) record(r image.Rectangle, c *crew) {
 		err = json.NewEncoder(c.in).Encode(order{rec.area, filepath.Join(partDir(), name+".mp4")})
 	}
 	if err != nil {
-		a.notify("Chưa quay được", err.Error(), "")
+		a.notify(tr("Chưa quay được", "Couldn't record"), err.Error(), "")
 		return
 	}
 	a.rec = rec
@@ -166,7 +167,7 @@ func (a *app) cut() {
 			a.run(func() {
 				if !rec.done {
 					a.turn++
-					a.preview.tell(notice{icon: draw.IconPlay, said: "Đang lưu video…", dim: true}, rec.mon, 0)
+					a.preview.tell(notice{icon: draw.IconPlay, said: tr("Đang lưu video…", "Saving video…"), dim: true}, rec.mon, 0)
 				}
 			})
 		})
@@ -206,18 +207,18 @@ func (rec *recorder) follow() {
 		}
 		switch {
 		case err != nil:
-			a.notify("Quay bị dừng giữa chừng", err.Error(), "")
+			a.notify(tr("Quay bị dừng giữa chừng", "Recording stopped early"), err.Error(), "")
 			go a.rescue() // phần đã quay vẫn nằm ở chỗ tạm
 			return
 		case n.Shot == nil:
-			a.notify("Chưa quay được", n.Broken, "")
+			a.notify(tr("Chưa quay được", "Couldn't record"), n.Broken, "")
 			return
 		case n.Broken != "":
-			a.notify("Quay bị dừng giữa chừng", n.Broken, "")
+			a.notify(tr("Quay bị dừng giữa chừng", "Recording stopped early"), n.Broken, "")
 		}
 		if err := n.trouble(); err != nil {
-			title, text, link := saveTrouble("video", err)
-			a.notify(title, text+" Bản quay vẫn còn, lần mở Snip sau sẽ thử lưu lại.", link)
+			title, text, link := saveTrouble(tr("video", "the video"), err)
+			a.notify(title, text+tr(" Bản quay vẫn còn, lần mở Snip sau sẽ thử lưu lại.", " The recording is kept; Snip will try again the next time it starts."), link)
 			return
 		}
 		a.turn++
@@ -250,7 +251,7 @@ func (a *app) rescue() {
 	if n, err := c.listen(func(news) {}); err == nil && n.Saved > 0 {
 		dir, _ := filmDir()
 		a.run(func() {
-			a.notify("Đã cứu bản quay dở", fmt.Sprintf("%d video đã về thư mục Screen Recordings.", n.Saved), dir)
+			a.notify(tr("Đã cứu bản quay dở", "Recordings recovered"), fmt.Sprintf(tr("%d video đã về thư mục Screen Recordings.", "Saved to the Screen Recordings folder: %d."), n.Saved), dir)
 		})
 	}
 }
@@ -259,7 +260,7 @@ func (a *app) rescue() {
 func (a *app) exportGIF(f reel, mon monitor) {
 	a.turn++
 	turn := a.turn
-	const doing = "Đang xuất GIF… "
+	doing := tr("Đang xuất GIF… ", "Exporting GIF… ")
 	a.preview.tell(notice{icon: draw.IconGIF, said: doing + "100%", dim: true}, mon, 0) // đo khung theo con số dài nhất, để lúc nhảy số khung không đổi cỡ
 	a.preview.retell(doing + "0%")
 	go func() {
@@ -286,18 +287,18 @@ func (a *app) exportGIF(f reel, mon monitor) {
 				if turn == a.turn {
 					a.preview.hide()
 				}
-				a.notify(saveTrouble("GIF", err))
+				a.notify(saveTrouble(tr("GIF", "the GIF"), err))
 				return
 			}
-			said := "GIF " + megabytes(size) + " đã vào clipboard"
+			said := "GIF " + megabytes(size) + tr(" đã vào clipboard", " is on the clipboard")
 			if f.length > gifLongest {
-				said += ", lấy " + strconv.Itoa(int(gifLongest.Seconds())) + " giây đầu"
+				said += fmt.Sprintf(tr(", lấy %d giây đầu", ", first %d seconds only"), int(gifLongest.Seconds()))
 			}
 			a.out <- picture{file: n.Path, copy: true}
 			if turn == a.turn {
 				a.preview.tell(notice{icon: draw.IconGIF, said: said, link: n.Path}, mon, filmFor)
 			} else { // người dùng đã sang việc khác: báo bằng thông báo của Windows
-				a.notify("Đã xuất GIF", said, n.Path)
+				a.notify(tr("Đã xuất GIF", "GIF exported"), said, n.Path)
 			}
 		})
 	}()

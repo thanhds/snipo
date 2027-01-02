@@ -163,12 +163,12 @@ func (a *app) handle(hwnd uintptr, msg uint32, wp, lp uintptr) (uintptr, bool) {
 	case wmLeave:
 		for _, e := range a.editors {
 			if e.loose() {
-				a.notify("Có bản Snip mới", "Lưu hoặc đóng cửa sổ vẽ rồi mở lại snip.exe", "")
+				a.notify(tr("Có bản Snip mới", "New version of Snip"), tr("Lưu hoặc đóng cửa sổ vẽ rồi mở lại snip.exe", "Save or close the editor, then open snip.exe again"), "")
 				return busy, true
 			}
 		}
 		if a.rec != nil {
-			a.notify("Có bản Snip mới", "Dừng quay rồi mở lại snip.exe", "")
+			a.notify(tr("Có bản Snip mới", "New version of Snip"), tr("Dừng quay rồi mở lại snip.exe", "Stop recording, then open snip.exe again"), "")
 			return busy, true
 		}
 		a.quit()
@@ -221,9 +221,9 @@ func (a *app) deliver() {
 				text := err.Error()
 				if p.sole {
 					p.save = true
-					text += ". Ảnh được lưu thành file thay thế."
+					text += tr(". Ảnh được lưu thành file thay thế.", ". The image was saved as a file instead.")
 				}
-				a.run(func() { a.notify("Chưa chép được", text, "") })
+				a.run(func() { a.notify(tr("Chưa chép được", "Couldn't copy"), text, "") })
 			}
 		}
 		saving.Go(func() {
@@ -249,18 +249,18 @@ func (a *app) store(name string, png []byte, copied bool) (saved bool) {
 	if err == nil {
 		return true
 	}
-	title, text, link := saveTrouble("ảnh", err)
+	title, text, link := saveTrouble(tr("ảnh", "the image"), err)
 	if home, e := saveDir(); e == nil && !strings.EqualFold(home, dir) && put(home, name, png) == nil {
 		saved = true
 		if link == "" { // thông báo của Windows chỉ chứa 255 ký tự: nêu lý do, bỏ đường dẫn nằm trong lỗi
 			if e := (*fs.PathError)(nil); errors.As(err, &e) {
 				err = e.Err
 			}
-			title, text = "Ảnh nằm tạm trong Screenshots", "Không lưu được vào "+dir+": "+err.Error()
+			title, text = tr("Ảnh nằm tạm trong Screenshots", "Image saved to Screenshots instead"), tr("Không lưu được vào ", "Couldn't save to ")+dir+": "+err.Error()
 		}
-		text += " Ảnh đang ở " + home + "."
+		text += tr(" Ảnh đang ở ", " The image is in ") + home + "."
 	} else if copied {
-		text += " Ảnh vẫn nằm trong clipboard."
+		text += tr(" Ảnh vẫn nằm trong clipboard.", " The image is still on the clipboard.")
 	}
 	a.run(func() { a.notify(title, text, link) })
 	return saved

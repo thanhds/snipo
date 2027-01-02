@@ -6,10 +6,11 @@ import (
 	"unsafe"
 
 	"snip/internal/com"
+	"snip/internal/lang"
 )
 
 // ErrEmpty: file không có khung hình nào đọc được.
-var ErrEmpty = errors.New("bản quay chưa có khung hình nào")
+var ErrEmpty = lang.Err("bản quay chưa có khung hình nào", "the recording has no frames")
 
 // Repack chép video trong src sang một file MP4 thường ở dst mà không mã hoá lại. src có thể là bản quay bị đứt giữa chừng: đọc
 // được tới đâu thì lấy tới đó. dst đã có sẵn thì báo lỗi fs.ErrExist chứ không ghi đè.

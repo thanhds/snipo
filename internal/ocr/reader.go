@@ -10,6 +10,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"snip/internal/lang"
 )
 
 const (
@@ -17,7 +19,7 @@ const (
 	tooLong = time.Minute
 )
 
-var errSlow = errors.New("đọc quá lâu nên đã dừng")
+var errSlow = lang.Err("đọc quá lâu nên đã dừng", "it took too long, so it was stopped")
 
 // Reader nhờ một tiến trình phụ đọc chữ. WebView2 và Tesseract nằm trọn bên đó, nên chúng có treo, sập hay ngốn RAM thì phần chụp
 // màn hình cũng không hề hấn gì.
@@ -63,7 +65,7 @@ func (r *Reader) Read(g *image.Gray, scale float64) (text string, err error) {
 			return "", err
 		}
 	}
-	return "", errors.New("không mở được bộ đọc chữ")
+	return "", lang.Err("không mở được bộ đọc chữ", "the text reader didn't start")
 }
 
 // Close tắt tiến trình phụ và mọi thứ nó đã mở.

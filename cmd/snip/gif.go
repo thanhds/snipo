@@ -74,5 +74,5 @@ func megabytes(n int64) string {
 	if n < 1<<20 {
 		return strconv.Itoa(int(max(n>>10, 1))) + " KB"
 	}
-	return strings.Replace(strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64), ".", ",", 1) + " MB"
+	return strings.Replace(strconv.FormatFloat(float64(n)/(1<<20), 'f', 1, 64), ".", tr(",", "."), 1) + " MB"
 }

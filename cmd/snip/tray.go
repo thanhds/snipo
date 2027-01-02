@@ -66,21 +66,21 @@ func (a *app) newMenu() uintptr {
 		}
 		user("AppendMenuW", m, flags, id, uintptr(unsafe.Pointer(utf16(text))))
 	}
-	add(snap, "Chụp\t"+shoot.key().String())
-	add(words, "Đọc chữ, mã QR\t"+read.key().String())
+	add(snap, tr("Chụp", "Capture")+"\t"+shoot.key().String())
+	add(words, tr("Đọc chữ, mã QR", "Read text or QR code")+"\t"+read.key().String())
 	if a.rec != nil {
-		add(filming, "Dừng quay\t"+film.key().String())
+		add(filming, tr("Dừng quay", "Stop recording")+"\t"+film.key().String())
 	} else {
-		add(filming, "Quay màn hình\t"+film.key().String())
+		add(filming, tr("Quay màn hình", "Record screen")+"\t"+film.key().String())
 	}
 	if a.film.path != "" {
-		add(latest, "Xuất GIF bản quay vừa rồi")
+		add(latest, tr("Xuất GIF bản quay vừa rồi", "Export last recording as GIF"))
 	}
-	add(folder, "Mở thư mục ảnh")
+	add(folder, tr("Mở thư mục ảnh", "Open image folder"))
 	add(0, "")
-	add(configure, "Cài đặt…")
+	add(configure, tr("Cài đặt…", "Settings…"))
 	add(0, "")
-	add(quit, "Thoát")
+	add(quit, tr("Thoát", "Quit"))
 	return m
 }
 
@@ -108,7 +108,7 @@ func (a *app) menu() {
 		}
 	case configure:
 		if err := openSettings(); err != nil {
-			a.notify("Chưa mở được trang cài đặt", err.Error(), "")
+			a.notify(tr("Chưa mở được trang cài đặt", "Couldn't open settings"), err.Error(), "")
 		}
 	case quit:
 		a.quit()

@@ -227,7 +227,7 @@ func (o *overlay) ready(turn int, shot *canvas, windows []image.Rectangle, err e
 	}
 	if err != nil {
 		o.close()
-		o.a.notify("Chưa chụp được", err.Error(), "")
+		o.a.notify(tr("Chưa chụp được", "Couldn't capture"), err.Error(), "")
 		return
 	}
 	log.Printf("  ảnh %d ms", time.Since(o.since).Milliseconds())

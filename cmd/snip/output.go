@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"snip/internal/draw"
+	"snip/internal/lang"
 )
 
 // encodePNG nén ở mức nhanh: đo trên ảnh chụp thật thì file bằng của Snipping Tool, và nhanh hơn mức thường khoảng 1/3.
@@ -83,7 +84,7 @@ func savePNG(dir, name string, b []byte) (string, error) {
 var (
 	putFile  = savePNG         // test thay bằng thư mục giả treo
 	patience = 5 * time.Second // thư mục mạng im lâu hơn chừng này thì coi như không lưu được
-	errSlow  = errors.New("Thư mục không trả lời.")
+	errSlow  = lang.Err("Thư mục không trả lời.", "The folder isn't responding.")
 )
 
 // put lưu ảnh nhưng không chờ mãi. Quá giờ thì việc ghi vẫn chạy nốt ở nền: cùng lắm là có thêm một bản ở thư mục chậm đó.
@@ -118,9 +119,10 @@ var folderGuard = func() bool {
 // saveTrouble giải thích vì sao chưa lưu được what (ảnh, video, GIF); link là chỗ sửa được nó, nếu có.
 func saveTrouble(what string, err error) (title, text, link string) {
 	if errors.Is(err, fs.ErrPermission) && folderGuard() {
-		return "Defender chặn Snip lưu " + what, "Bấm vào đây để cho phép snip.exe, rồi thoát và mở lại Snip.", "windowsdefender://allowappthroughfolder/"
+		return tr("Defender chặn Snip lưu ", "Defender kept Snip from saving ") + what,
+			tr("Bấm vào đây để cho phép snip.exe, rồi thoát và mở lại Snip.", "Click here to allow snip.exe, then quit Snip and open it again."), "windowsdefender://allowappthroughfolder/"
 	}
-	return "Chưa lưu được " + what, err.Error(), ""
+	return tr("Chưa lưu được ", "Couldn't save ") + what, err.Error(), ""
 }
 
 // saveDir là thư mục Screenshots của Windows, dù người dùng đã dời nó đi đâu (ví dụ sang OneDrive). Chỉ hỏi đường dẫn chứ
@@ -129,7 +131,7 @@ var saveDir = func() (string, error) {
 	return windows.KnownFolderPath(windows.FOLDERID_Screenshots, windows.KF_FLAG_DONT_VERIFY)
 }
 
-var errClipboard = errors.New("clipboard đang bị app khác giữ")
+var errClipboard = lang.Err("clipboard đang bị app khác giữ", "another app is holding the clipboard")
 
 // setClipboard thay nội dung clipboard bằng ảnh. Có thể phải chờ vài giây nếu app đang giữ clipboard bị treo, nên đừng gọi
 // trên luồng giao diện. Cửa sổ đứng tên chủ clipboard chỉ sống trong lúc ghi: để nó sống tiếp thì app nào copy sau đó cũng

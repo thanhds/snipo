@@ -80,7 +80,7 @@ func setup(exe string) (first bool, err error) {
 		{`Classes\` + progID + `\DefaultIcon`, "", `"` + exe + `",0`},
 		{`Classes\` + progID + `\shell\open\command`, "", `"` + exe + `" "%1"`},
 		{`Snip\Capabilities`, "ApplicationName", "Snip"},
-		{`Snip\Capabilities`, "ApplicationDescription", "Chụp màn hình"},
+		{`Snip\Capabilities`, "ApplicationDescription", tr("Chụp màn hình", "Screen capture")},
 		{`Snip\Capabilities`, "ApplicationIcon", `"` + exe + `",0`},
 		{`Snip\Capabilities\URLAssociations`, scheme, progID},
 		{`RegisteredApplications`, "Snip", hive + `\Snip\Capabilities`},

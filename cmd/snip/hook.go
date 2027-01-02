@@ -70,11 +70,11 @@ func parseChord(s string) (chord, bool) {
 func (c chord) refuse() string {
 	switch c.String() {
 	case "Win+L", "Ctrl+Alt+Delete", "Alt+F4": // hai cái đầu hook không chặn được
-		return c.String() + " là phím riêng của Windows."
+		return c.String() + tr(" là phím riêng của Windows.", " is reserved by Windows.")
 	}
 	alone := c.vk >= 0x70 && c.vk <= 0x87 || c.vk == 0x2C || c.vk == 0x13 // F1-F24, PrtSc, Pause
 	if !alone && (c.mods&^modShift == 0 || c.mods == modCtrl) {
-		return "Thêm Win, Alt hoặc Ctrl+Shift, kẻo vướng lúc gõ, chép, dán."
+		return tr("Thêm Win, Alt hoặc Ctrl+Shift, kẻo vướng lúc gõ, chép, dán.", "Add Win, Alt or Ctrl+Shift so it stays clear of typing, copying and pasting.")
 	}
 	return ""
 }

@@ -15,6 +15,7 @@ import (
 	"golang.org/x/sys/windows/registry"
 
 	"snip/internal/com"
+	"snip/internal/lang"
 )
 
 const origin = "http://snip.localhost" // tên tuỳ ý; mọi yêu cầu đều bị chặn lại ở đây nên không có gì ra tới mạng
@@ -113,7 +114,7 @@ func (p *page) start(controller uintptr) error {
 				p.message(windows.UTF16PtrToString(s))
 			}
 		}))), uintptr(unsafe.Pointer(&token))),
-		com.Call(p.view, 25 /*add_ProcessFailed*/, uintptr(unsafe.Pointer(listen(func(_, _ uintptr) { p.failed(errors.New("bộ đọc chữ bị sập")) }))), uintptr(unsafe.Pointer(&token))),
+		com.Call(p.view, 25 /*add_ProcessFailed*/, uintptr(unsafe.Pointer(listen(func(_, _ uintptr) { p.failed(lang.Err("bộ đọc chữ bị sập", "the text reader crashed")) }))), uintptr(unsafe.Pointer(&token))),
 		com.Call(p.view, 57 /*AddWebResourceRequestedFilter*/, uintptr(unsafe.Pointer(com.Text("*"))), 0),
 		com.Call(p.view, 55 /*add_WebResourceRequested*/, uintptr(unsafe.Pointer(listen(func(_, args uintptr) { p.answer(args) }))), uintptr(unsafe.Pointer(&token))),
 		com.Call(p.view, 5 /*Navigate*/, uintptr(unsafe.Pointer(com.Text(origin+"/index.html")))),
@@ -172,5 +173,5 @@ func runtimeDLL() (string, error) {
 			return path, nil
 		}
 	}
-	return "", errors.New("máy chưa có WebView2 Runtime")
+	return "", lang.Err("máy chưa có WebView2 Runtime", "WebView2 Runtime isn't installed")
 }

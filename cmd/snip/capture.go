@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"image"
 	"runtime"
 	"unsafe"
@@ -9,6 +8,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"snip/internal/draw"
+	"snip/internal/lang"
 )
 
 // canvas là ảnh trong RAM mà cả GDI (qua dc) lẫn package draw (qua Pix) cùng vẽ được.
@@ -17,8 +17,8 @@ type canvas struct {
 	dc, bmp, old uintptr
 }
 
-var errMemory = errors.New("không đủ bộ nhớ để chụp")
-var errGrab = errors.New("Windows không cho chụp màn hình lúc này")
+var errMemory = lang.Err("không đủ bộ nhớ để chụp", "not enough memory for the capture")
+var errGrab = lang.Err("Windows không cho chụp màn hình lúc này", "Windows doesn't allow screen capture right now")
 
 func newCanvas(w, h int) (*canvas, error) {
 	head := struct {

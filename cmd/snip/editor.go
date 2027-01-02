@@ -74,25 +74,25 @@ func (a *app) edit(p picture, mon monitor) {
 		e.saved = ^uint64(0)
 	}
 	e.done, e.live = e.doc.Render(), e.doc.Render()
-	leave := "Chép, lưu rồi đóng (Enter)"
+	leave := tr("Chép, lưu rồi đóng (Enter)", "Copy, save and close (Enter)")
 	if !autosave() {
-		leave = "Chép rồi đóng (Enter)"
+		leave = tr("Chép rồi đóng (Enter)", "Copy and close (Enter)")
 	}
 	never := func() bool { return false }
-	for i, tip := range [...]string{"Bút (1)", "Mũi tên (2)", "Khung (3)", "Bút dạ (4)", "Che mờ (5)", "Cắt (6)", "Chữ (7), lăn chuột để đổi cỡ"} {
+	for i, tip := range [...]string{tr("Bút (1)", "Pen (1)"), tr("Mũi tên (2)", "Arrow (2)"), tr("Khung (3)", "Shape (3)"), tr("Bút dạ (4)", "Highlighter (4)"), tr("Che mờ (5)", "Blur (5)"), tr("Cắt (6)", "Crop (6)"), tr("Chữ (7), lăn chuột để đổi cỡ", "Text (7), scroll to resize")} {
 		t := draw.Tool(i)
 		e.buttons = append(e.buttons, button{icon: draw.Icon(i), ink: -1, tip: tip, lit: func() bool { return e.tool == t }, do: func() { e.choose(t) }, sample: e.toolSample(t)})
 	}
-	for i, tip := range [...]string{"Đỏ", "Vàng", "Xanh lá", "Xanh dương"} {
+	for i, tip := range [...]string{tr("Đỏ", "Red"), tr("Vàng", "Yellow"), tr("Xanh lá", "Green"), tr("Xanh dương", "Blue")} {
 		e.buttons = append(e.buttons, button{gap: i == 0, ink: i, tip: tip, lit: func() bool { return e.tool.Inked() && e.inks[e.tool] == i }, do: func() { e.dip(i) }})
 	}
 	e.buttons = append(e.buttons, e.styleButtons()...)
 	e.buttons = append(e.buttons,
-		button{gap: true, icon: draw.IconUndo, ink: -1, tip: "Hoàn tác (Ctrl+Z)", lit: never, do: func() { e.step(e.doc.Undo) }},
-		button{icon: draw.IconRedo, ink: -1, tip: "Làm lại (Ctrl+Y)", lit: never, do: func() { e.step(e.doc.Redo) }},
-		button{gap: true, icon: draw.IconPlate, ink: -1, tip: "Nền chữ (Ctrl+B): không nền, nền màu, chữ màu trên nền trắng hoặc đen", lit: never, do: e.turnPlate,
+		button{gap: true, icon: draw.IconUndo, ink: -1, tip: tr("Hoàn tác (Ctrl+Z)", "Undo (Ctrl+Z)"), lit: never, do: func() { e.step(e.doc.Undo) }},
+		button{icon: draw.IconRedo, ink: -1, tip: tr("Làm lại (Ctrl+Y)", "Redo (Ctrl+Y)"), lit: never, do: func() { e.step(e.doc.Redo) }},
+		button{gap: true, icon: draw.IconPlate, ink: -1, tip: tr("Nền chữ (Ctrl+B): không nền, nền màu, chữ màu trên nền trắng hoặc đen", "Text background (Ctrl+B): none, colored, or colored text on white or black"), lit: never, do: e.turnPlate,
 			hide: func() bool { return e.tool != draw.Text }},
-		button{gap: true, icon: draw.IconCopy, ink: -1, tip: "Chép (Ctrl+C)", lit: func() bool { return e.copied }, do: e.copyOut},
+		button{gap: true, icon: draw.IconCopy, ink: -1, tip: tr("Chép (Ctrl+C)", "Copy (Ctrl+C)"), lit: func() bool { return e.copied }, do: e.copyOut},
 		button{icon: draw.IconDone, ink: -1, tip: leave, lit: never, do: e.finish})
 
 	client := rect{0, 0, int32(max(p.img.W+e.px(32), e.arrange(0))), int32(p.img.H + e.px(barHeight+32))}
@@ -100,7 +100,7 @@ func (a *app) edit(p picture, mon monitor) {
 	size := image.Pt(min(int(client.r-client.l), mon.work.Dx()*94/100), min(int(client.b-client.t), mon.work.Dy()*94/100))
 	hwnd := newWindow(classEditor, p.name, 0, wsOverlapped, fit(size, mon.work), e.handle)
 	if hwnd == 0 {
-		a.notify("Chưa mở được cửa sổ vẽ", errMemory.Error(), "")
+		a.notify(tr("Chưa mở được cửa sổ vẽ", "Couldn't open the editor"), errMemory.Error(), "")
 		return
 	}
 	a.editors[hwnd] = e
@@ -331,7 +331,7 @@ func (e *editor) finish() {
 
 func (e *editor) close() {
 	e.settle()
-	if e.doc.Top() == e.kept || confirm(e.hwnd, "Bỏ các nét vừa vẽ?") {
+	if e.doc.Top() == e.kept || confirm(e.hwnd, tr("Bỏ các nét vừa vẽ?", "Discard your changes?")) {
 		user("DestroyWindow", e.hwnd)
 	}
 }

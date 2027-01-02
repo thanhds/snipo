@@ -47,19 +47,19 @@ func (e *editor) styleButtons() (list []button) {
 				do: func() { pick(); e.redrawBar() }})
 		}
 		if t == draw.Arrow {
-			for i, tip := range [...]string{"Mũi tên", "Mũi tên đầu đặc", "Mũi tên hai đầu", "Đường thẳng"} {
+			for i, tip := range [...]string{tr("Mũi tên", "Arrow"), tr("Mũi tên đầu đặc", "Solid arrow"), tr("Mũi tên hai đầu", "Double arrow"), tr("Đường thẳng", "Line")} {
 				op, h := pointing(), draw.Head(i)
 				op.Head = h
 				add(i, 0, tip, op, func() bool { return s.head == h }, func() { s.head = h })
 			}
 		} else {
-			for i, tip := range [...]string{"Chữ nhật, giữ Shift ra hình vuông", "Bo góc", "Elip, giữ Shift ra hình tròn"} {
+			for i, tip := range [...]string{tr("Chữ nhật, giữ Shift ra hình vuông", "Rectangle, hold Shift for a square"), tr("Bo góc", "Rounded corners"), tr("Elip, giữ Shift ra hình tròn", "Ellipse, hold Shift for a circle")} {
 				op, h := framing(), draw.Shape(i)
 				op.Shape = h
 				add(i, 0, tip, op, func() bool { return s.shape == h }, func() { s.shape = h })
 			}
 		}
-		for i, tip := range [...]string{"Nét liền", "Nét đứt", "Nét chấm"} {
+		for i, tip := range [...]string{tr("Nét liền", "Solid"), tr("Nét đứt", "Dashed"), tr("Nét chấm", "Dotted")} {
 			op, d := flat(), draw.Dash(i)
 			op.Dash = d
 			add(i, 1, tip, op, func() bool { return s.dash == d }, func() { s.dash = d })
@@ -67,7 +67,7 @@ func (e *editor) styleButtons() (list []button) {
 		for col, w := range [...]int{1, 0, 2} {
 			op := flat()
 			op.Width = 2.6 * weights[w]
-			add(col, 2, [...]string{"Vừa", "Mảnh", "Đậm"}[w], op, func() bool { return s.weight == w }, func() { s.weight = w })
+			add(col, 2, [...]string{tr("Vừa", "Medium"), tr("Mảnh", "Thin"), tr("Đậm", "Thick")}[w], op, func() bool { return s.weight == w }, func() { s.weight = w })
 		}
 	}
 	return

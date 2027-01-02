@@ -10,12 +10,23 @@ import (
 	"time"
 	"unicode"
 	wide "unicode/utf16"
+
+	"snip/internal/lang"
 )
 
-const defaultPattern = "Screenshot {năm}-{tháng}-{ngày} {giờ}{phút}{giây}" // ra cùng kiểu tên với Snipping Tool
+const ( // ra cùng kiểu tên với Snipping Tool
+	defaultPattern   = "Screenshot {năm}-{tháng}-{ngày} {giờ}{phút}{giây}"
+	defaultPatternEN = "Screenshot {year}-{month}-{day} {hour}{minute}{second}"
+)
 
-// marks là các ký hiệu dùng được trong mẫu tên file, theo đúng thứ tự hiện trong trang cài đặt.
-var marks = [...]struct{ name, layout string }{{"năm", "2006"}, {"tháng", "01"}, {"ngày", "02"}, {"giờ", "15"}, {"phút", "04"}, {"giây", "05"}}
+// stock là mẫu mặc định viết bằng ngôn ngữ đang dùng.
+func stock() string { return tr(defaultPattern, defaultPatternEN) }
+
+// marks là các ký hiệu dùng được trong mẫu tên file, theo đúng thứ tự hiện trong trang cài đặt. Tên tiếng nào cũng nhận, kẻo đổi ngôn ngữ
+// là mẫu đã đặt hỏng.
+var marks = [...]struct{ vi, en, layout string }{
+	{"năm", "year", "2006"}, {"tháng", "month", "01"}, {"ngày", "day", "02"}, {"giờ", "hour", "15"}, {"phút", "minute", "04"}, {"giây", "second", "05"},
+}
 
 var braces = regexp.MustCompile(`\{[^{}]*\}`)
 
@@ -24,7 +35,7 @@ var braces = regexp.MustCompile(`\{[^{}]*\}`)
 func fileName(pattern string, at time.Time) string {
 	s := braces.ReplaceAllStringFunc(pattern, func(m string) string {
 		for _, k := range marks {
-			if plain(m[1:len(m)-1]) == plain(k.name) {
+			if name := plain(m[1 : len(m)-1]); name == plain(k.vi) || name == k.en {
 				return at.Format(k.layout)
 			}
 		}
@@ -67,7 +78,7 @@ func pattern() string {
 	if p := value("Snip", "Name"); strings.TrimSpace(p) != "" {
 		return p
 	}
-	return defaultPattern
+	return stock()
 }
 
 // shelf là thư mục lưu ảnh: chỗ người dùng chọn, không thì thư mục Screenshots của Windows.
@@ -80,12 +91,13 @@ func shelf() (string, error) {
 
 // tasks là những việc có phím tắt riêng, xếp theo số của mode.
 var tasks = [...]struct {
-	name, does string // tên giá trị trong registry; lời cho người dùng
-	std        chord
+	name string // tên giá trị trong registry
+	does lang.Text
+	std  chord
 }{
-	shoot: {"KeyShoot", "chụp", chord{modWin | modShift, 'S'}},
-	read:  {"KeyRead", "đọc chữ", chord{modWin | modShift, 'X'}}, // X nằm ngay dưới S nên tay trái với tới
-	film:  {"KeyFilm", "quay", chord{modWin | modShift, 'R'}},
+	shoot: {"KeyShoot", lang.T("chụp", "capture"), chord{modWin | modShift, 'S'}},
+	read:  {"KeyRead", lang.T("đọc chữ", "read text"), chord{modWin | modShift, 'X'}}, // X nằm ngay dưới S nên tay trái với tới
+	film:  {"KeyFilm", lang.T("quay", "record"), chord{modWin | modShift, 'R'}},
 }
 
 // key là phím tắt đang dùng cho việc m; rỗng là người dùng đã tắt.
@@ -119,7 +131,7 @@ func tips() string {
 	var list []string
 	for m, k := range tasks {
 		if c := mode(m).key(); c.vk != 0 {
-			list = append(list, c.String()+" "+k.does)
+			list = append(list, c.String()+tr(" ", ": ")+k.does.String())
 		}
 	}
 	return strings.Join(list, ", ")

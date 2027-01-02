@@ -19,6 +19,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"snip/internal/lang"
 )
 
 //go:embed web
@@ -134,7 +136,7 @@ type shotHead struct {
 	Scale float32 // tỉ lệ phóng của màn hình nơi chụp
 }
 
-var errShot = errors.New("ảnh gửi sang bộ đọc bị hỏng")
+var errShot = lang.Err("ảnh gửi sang bộ đọc bị hỏng", "the text reader got a damaged image")
 
 func writeShot(w io.Writer, g *image.Gray, scale float64) error {
 	b := bufio.NewWriterSize(w, 1<<16)

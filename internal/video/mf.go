@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"snip/internal/com"
+	"snip/internal/lang"
 )
 
 var (
@@ -30,7 +31,7 @@ func Session(f func()) {
 	}
 	startup.Do(func() {
 		if errors.Join(mfplat.Load(), mfreadwrite.Load()) != nil {
-			missing = errors.New("Windows trên máy này thiếu Media Foundation")
+			missing = lang.Err("Windows trên máy này thiếu Media Foundation", "Media Foundation is missing on this PC")
 			return
 		}
 		missing = plat("MFStartup", 0x20070, 0)

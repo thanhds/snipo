@@ -421,7 +421,7 @@ func TestSettingsKeyboard(t *testing.T) {
 			seen = append(seen, id)
 		}
 	}
-	want := []string{"theme:", "KeyShoot", "KeyRead", "KeyFilm", "save", "folder", "folder:default", "name", "mark:năm", "mark:tháng", "mark:ngày", "mark:giờ", "mark:phút", "mark:giây", "thumb:", "startup", "standard"}
+	want := []string{"theme:", "language:vi", "KeyShoot", "KeyRead", "KeyFilm", "save", "folder", "folder:default", "name", "mark:năm", "mark:tháng", "mark:ngày", "mark:giờ", "mark:phút", "mark:giây", "thumb:", "startup", "standard"}
 	if !slices.Equal(seen, want) {
 		t.Errorf("Tab đi qua %v\nmuốn %v", seen, want)
 	}
@@ -434,6 +434,7 @@ func TestSettingsKeyboard(t *testing.T) {
 	if focus() != "theme:" || value("Snip", "Theme") != "" {
 		t.Error("mũi tên trái phải dừng ở lựa chọn đầu")
 	}
+	d.key(vkTab)
 	d.key(vkTab)
 	d.key(vkReturn)
 	if d.box("KeyShoot") != "Bấm phím mới…" {
@@ -485,7 +486,9 @@ func TestSettingsLayout(t *testing.T) {
 	setValue("Snip", "KeyFilm", "off")
 	d.click("KeyShoot")
 	d.ui(func() { d.s.trouble, d.s.cure, d.s.spot = strings.Repeat("Lỗi dài dòng. ", 12), "x", "Folder" })
-	for _, scale := range []float64{1, 1.25, 1.5, 2, 3} {
+	for i := range 10 {
+		scale := [...]float64{1, 1.25, 1.5, 2, 3}[i/2]
+		setValue("Snip", "Language", [...]string{"vi", "en"}[i%2])
 		d.ui(func() {
 			s := d.s
 			s.scale = scale
@@ -576,7 +579,7 @@ func TestSettingsProcess(t *testing.T) {
 	}
 	h := find(classSettings)
 	front = func() uintptr { return h } // desktop ẩn không có cửa sổ nào ở trước
-	for _, vk := range []uintptr{vkTab, vkTab, vkReturn} {
+	for _, vk := range []uintptr{vkTab, vkTab, vkTab, vkReturn} {
 		user("PostMessageW", h, wmKeyDown, vk, 1)
 	}
 	waitFor(t, "app chính biết trang ở tiến trình khác đang chờ phím mới", listening)

@@ -152,7 +152,7 @@ func TestShortcuts(t *testing.T) {
 			}
 			got := ""
 			if m, ok := wanted(shortcuts(), k.vk); ok {
-				got = tasks[m].does
+				got = tasks[m].does.String()
 			}
 			if got != want {
 				t.Errorf("đặt %q, bấm %s: ra %q, muốn %q", c.set, key, got, want)

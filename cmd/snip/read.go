@@ -34,7 +34,7 @@ func serveReader() {
 func (a *app) read(img *draw.Image, pick image.Rectangle, mon monitor) {
 	a.turn++
 	turn := a.turn
-	a.preview.tell(notice{icon: draw.IconText, said: "Đang đọc…", dim: true}, mon, 0)
+	a.preview.tell(notice{icon: draw.IconText, said: tr("Đang đọc…", "Reading…"), dim: true}, mon, 0)
 	go func() {
 		start := time.Now()
 		n := notice{icon: draw.IconQR, said: ocr.QR(ocr.Gray(img), pick)}
@@ -55,9 +55,9 @@ func (a *app) read(img *draw.Image, pick image.Rectangle, mon monitor) {
 			switch {
 			case turn != a.turn: // người dùng đã chụp cái khác, đừng giành clipboard của nó
 			case err != nil:
-				show(notice{icon: n.icon, said: "Không đọc được chữ: " + err.Error(), dim: true})
+				show(notice{icon: n.icon, said: tr("Không đọc được chữ: ", "Couldn't read the text: ") + err.Error(), dim: true})
 			case n.said == "":
-				show(notice{icon: n.icon, said: "Không thấy chữ hay mã QR", dim: true})
+				show(notice{icon: n.icon, said: tr("Không thấy chữ hay mã QR", "No text or QR code found"), dim: true})
 			default:
 				a.out <- picture{text: n.said, copy: true, done: func(copied, _ bool) {
 					if copied {

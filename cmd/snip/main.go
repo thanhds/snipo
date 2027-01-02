@@ -97,9 +97,9 @@ func main() {
 		}
 		title := ""
 		if first {
-			title = "Snip đang chạy"
+			title = tr("Snip đang chạy", "Snip is running")
 		} else if newer {
-			title = "Đã lên bản mới"
+			title = tr("Đã lên bản mới", "Snip was updated")
 		}
 		if title != "" {
 			a.run(func() {
